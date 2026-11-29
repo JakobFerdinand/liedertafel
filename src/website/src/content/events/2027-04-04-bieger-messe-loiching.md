@@ -1,5 +1,5 @@
 ---
-date: "2027-04-18"
+date: "2027-04-04"
 name: "Bieger-Messe"
 location: "Kirche Loiching"
 ---
