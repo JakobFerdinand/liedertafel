@@ -44,12 +44,13 @@ const {
 		display: block;
 	}
 
-	/* Auf schmalen Screens zeigt die Sektion das ganze Foto (auch die
-	   Personen am linken und rechten Rand) statt seitlich zu beschneiden. */
+	/* Auf schmalen Screens zeigt die Sektion das Foto fast vollständig
+	   (auch die Personen am linken und rechten Rand) mit nur minimalem
+	   Randbeschnitt statt in einen engen Ausschnitt hineinzuzoomen. */
 	@media (max-width: 580px) {
 		.chorus-image {
 			min-height: 0;
-			aspect-ratio: 1600 / 885;
+			aspect-ratio: 3 / 2;
 		}
 	}
 
