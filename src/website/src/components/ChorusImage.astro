@@ -9,7 +9,7 @@ interface Props {
 
 const {
 	alt = "Die Liedertafel Mining beim gemeinsamen Singen",
-	backgroundPosition = "center bottom",
+	backgroundPosition = "center 32%",
 } = Astro.props;
 ---
 
@@ -42,6 +42,15 @@ const {
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+
+	/* Auf schmalen Screens zeigt die Sektion das ganze Foto (auch die
+	   Personen am linken und rechten Rand) statt seitlich zu beschneiden. */
+	@media (max-width: 580px) {
+		.chorus-image {
+			min-height: 0;
+			aspect-ratio: 1600 / 885;
+		}
 	}
 
 	.chorus-image__overlay {
