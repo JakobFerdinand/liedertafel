@@ -1,10 +1,12 @@
 using System.Collections.Specialized;
 using System.Net;
 using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using Azure;
 using Azure.Data.Tables;
 using Azure.Data.Tables.Models;
+using DashboardApi.Features.CmsAuth;
 using DashboardApi.Features.PageViews;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -180,6 +182,52 @@ foreach (var day in new[] { spring, autumn })
 	var edgeRows = (await new TableInsightReader(edge).ReadAsync(day, default)).Rows;
 	Check(edgeRows.Select(r => r.Path).Order().SequenceEqual(["/last", "/start"]), $"reader scans the UTC partitions covering Vienna day {day.Start:yyyy-MM-dd}");
 }
+// CMS auth relay: EasyAuth gate, allowlist and handshake error pages follow the Sveltia reference worker.
+var cms = new CmsAuth(new GitHubAppTokenProvider(), NullLogger<CmsAuth>.Instance);
+async Task<(HttpStatusCode Status, string Body, HttpResponseData Response)> ReadHtml(Task<HttpResponseData> action)
+{
+	var response = await action;
+	response.Body.Position = 0;
+	using var reader = new StreamReader(response.Body, Encoding.UTF8);
+	return (response.StatusCode, await reader.ReadToEndAsync(), response);
+}
+static string Principal(params string[] roles) => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { userDetails = "redakteur@example.org", userRoles = roles })));
+Request WithPrincipal(string route, params string[] roles)
+{
+	var request = new Request(route);
+	request.Headers.Add("X-MS-CLIENT-PRINCIPAL", Principal(roles));
+	return request;
+}
+Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", "dashboard.liedertafel-mining.at, *.azurestaticapps.net");
+var cmsSettings = CmsAuthSettings.FromEnvironment();
+Check(cmsSettings.AllowedOrigins.SequenceEqual(["^dashboard\\.liedertafel-mining\\.at$", "^.+\\.azurestaticapps\\.net$"]), "allowed origins become anchored regex patterns with escaped dots and wildcard expansion");
+Check(cmsSettings.MatchesHostname("dashboard.liedertafel-mining.at") && cmsSettings.MatchesHostname("evil.azurestaticapps.net"), "allowlist matches the exact host and wildcard subdomains");
+Check(!cmsSettings.MatchesHostname("evil-dashboard.liedertafel-mining.at") && !cmsSettings.MatchesHostname("azurestaticapps.net") && !cmsSettings.MatchesHostname(""), "allowlist rejects lookalike hosts and bare suffixes");
+Check(!CmsAuthSettings.FromEnvironment().IsConfigured, "missing GitHub App settings leave the endpoint misconfigured");
+var cmsPost = await ReadHtml(cms.Run(new Request("cms-auth", "POST"), default));
+Check(cmsPost.Status == HttpStatusCode.MethodNotAllowed && !cmsPost.Body.Contains("authorizing"), "cms-auth answers POST with 405 and without any handshake page");
+var cmsHtml = await ReadHtml(cms.Run(new Request("cms-auth?provider=gitlab"), default));
+Check(cmsHtml.Status == HttpStatusCode.OK && cmsHtml.Body.Contains("authorizing:gitlab") && cmsHtml.Body.Contains("UNSUPPORTED_BACKEND"), "unsupported backends are echoed in the handshake error page");
+Check(cmsHtml.Response.Headers.GetValues("Content-Type").Single() == "text/html; charset=utf-8" && cmsHtml.Response.Headers.GetValues("Cache-Control").Single() == "no-store", "handshake pages are text/html and no-store");
+var cmsUnknown = await ReadHtml(cms.Run(new Request("cms-auth?provider=gitlab%3Cscript%3E"), default));
+Check(cmsUnknown.Body.Contains("authorizing:unknown") && !cmsUnknown.Body.Contains("gitlab"), "unusual provider names are not echoed");
+var cmsDenied = await ReadHtml(cms.Run(new Request("cms-auth?provider=github"), default));
+Check(cmsDenied.Status == HttpStatusCode.Forbidden && cmsDenied.Body.Contains("UNAUTHORIZED") && !cmsDenied.Body.Contains("ghs_"), "requests without an EasyAuth principal are denied without a token");
+var cmsBadPrincipal = new Request("cms-auth?provider=github");
+cmsBadPrincipal.Headers.Add("X-MS-CLIENT-PRINCIPAL", "not-base64!!");
+Check((await ReadHtml(cms.Run(cmsBadPrincipal, default))).Status == HttpStatusCode.Forbidden, "malformed principal headers are denied");
+var cmsAnonymous = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github", "anonymous"), default));
+Check(cmsAnonymous.Status == HttpStatusCode.Forbidden, "principals without admin or collaborator roles are denied");
+var cmsUnconfigured = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin", "anonymous"), default));
+Check(cmsUnconfigured.Status == HttpStatusCode.OK && cmsUnconfigured.Body.Contains("MISCONFIGURED_CLIENT") && !cmsUnconfigured.Body.Contains("ghs_"), "allowed principals reach the configured check, which answers MISCONFIGURED_CLIENT without settings");
+var cmsForeign = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=evil.example.org", "admin"), default));
+Check(cmsForeign.Body.Contains("UNSUPPORTED_DOMAIN"), "site_id hostnames outside the allowlist are rejected");
+var cmsAllowed = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
+Check(cmsAllowed.Body.Contains("MISCONFIGURED_CLIENT") && !cmsAllowed.Body.Contains("UNSUPPORTED_DOMAIN"), "site_id hostnames on the allowlist pass the domain check");
+Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", null);
+var cmsNoList = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
+Check(cmsNoList.Body.Contains("MISCONFIGURED_CLIENT"), "without an allowlist no token page is served, only the misconfiguration error");
+
 if (args.Contains("--fixtures"))
 {
 	var index = Array.IndexOf(args, "--fixtures");
@@ -226,14 +274,14 @@ sealed class FakeReader(IReadOnlyList<PageViewEntity> rows) : IInsightReader
 		return Task.FromResult(new ScanResult(rows.Where(r => r.IsWithin(range.UtcStart, range.UtcEnd)).ToList(), Truncated));
 	}
 }
-sealed class Request(string route) : HttpRequestData(new TestContext())
+sealed class Request(string route, string method = "GET") : HttpRequestData(new TestContext())
 {
 	public override Stream Body { get; } = new MemoryStream();
 	public override HttpHeadersCollection Headers { get; } = new();
 	public override IReadOnlyCollection<IHttpCookie> Cookies => [];
 	public override Uri Url { get; } = new("http://localhost/api/pageviews/" + route);
 	public override IEnumerable<ClaimsIdentity> Identities => [];
-	public override string Method => "GET";
+	public override string Method => method;
 	public override HttpResponseData CreateResponse() => new Response(FunctionContext);
 }
 sealed class Response(FunctionContext context) : HttpResponseData(context)

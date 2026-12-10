@@ -27,3 +27,17 @@ GET {{baseUrl}}/sessions?start={{start}}&end={{end}}&limit=25&cursor={{cursor}}
 ### Copy sessionRef from the list (never a raw ID); same bounded date window
 @sessionRef = REPLACE_WITH_SESSION_REF
 GET {{baseUrl}}/sessions/{{sessionRef}}?start={{start}}&end={{end}}
+
+### CMS auth relay: unsupported backend is echoed in the handshake error page
+@cmsBaseUrl = http://localhost:7071/api/cms-auth
+GET {{cmsBaseUrl}}?provider=gitlab
+
+### CMS auth relay: no EasyAuth principal (403 error page, no token)
+GET {{cmsBaseUrl}}?provider=github
+
+### CMS auth relay: with EasyAuth principal and matching site_id (handshake HTML with the token)
+GET {{cmsBaseUrl}}?provider=github&site_id=dashboard.liedertafel-mining.at
+X-MS-CLIENT-PRINCIPAL: REPLACE_WITH_BASE64_PRINCIPAL
+
+### CMS auth relay: other methods are rejected with 405, without a handshake page
+POST {{cmsBaseUrl}}
