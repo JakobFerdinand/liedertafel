@@ -228,6 +228,17 @@ Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", null);
 var cmsNoList = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
 Check(cmsNoList.Body.Contains("MISCONFIGURED_CLIENT"), "without an allowlist no token page is served, only the misconfiguration error");
 
+// Config regression guard: the Sveltia CMS config must stay valid YAML — tab indentation breaks it.
+static string FindRepoFile(string relative)
+{
+	var directory = new DirectoryInfo(AppContext.BaseDirectory);
+	while (directory is not null && !File.Exists(Path.Combine(directory.FullName, relative))) directory = directory.Parent;
+	return directory is null ? throw new InvalidOperationException($"Repo file not found walking up from {AppContext.BaseDirectory}: {relative}")
+		: Path.Combine(directory.FullName, relative);
+}
+var cmsConfig = File.ReadAllLines(FindRepoFile("src/dashboard/public/static-admin/config.yml"));
+Check(cmsConfig.Length > 0 && cmsConfig.All(line => !line.StartsWith('\t')), "chronik cms config.yml contains no tab indentation (stays valid YAML)");
+
 if (args.Contains("--fixtures"))
 {
 	var index = Array.IndexOf(args, "--fixtures");

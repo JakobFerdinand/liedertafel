@@ -70,9 +70,8 @@ public sealed class GitHubAppTokenProvider
 		return client;
 	}
 
-	public async Task<string> GetInstallationTokenAsync(CancellationToken cancellationToken)
+	public async Task<string> GetInstallationTokenAsync(CmsAuthSettings settings, CancellationToken cancellationToken)
 	{
-		var settings = CmsAuthSettings.FromEnvironment();
 		EnsureConfigured(settings);
 		await gate.WaitAsync(cancellationToken);
 		try
@@ -170,6 +169,7 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 			return notAllowed;
 		}
 
+		// Settings einmal pro Request lesen und an den Token-Provider durchreichen.
 		var settings = CmsAuthSettings.FromEnvironment();
 
 		// Sveltia sendet den Backend-Namen; nur `github` wird unterstützt. Der Name wird im Fehler
@@ -201,7 +201,7 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 		}
 
 		string token;
-		try { token = await tokens.GetInstallationTokenAsync(cancellationToken); }
+		try { token = await tokens.GetInstallationTokenAsync(settings, cancellationToken); }
 		catch (OperationCanceledException) { throw; }
 		catch (Exception ex)
 		{
@@ -233,17 +233,17 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 
 	/// <summary>Fehlerseite mit gespiegeltem Provider; ohne Token.</summary>
 	private static HttpResponseData ErrorPage(HttpRequestData request, CmsAuthSettings settings, string errorCode, string error, string provider = "github", HttpStatusCode status = HttpStatusCode.OK) =>
-		Page(request, settings, $"authorizing:{provider}", $"authorization:{provider}:error:{Serialize(new { provider, error, errorCode })}", hasToken: false, status);
+		RenderHandshakePage(request, settings, $"authorizing:{provider}", $"authorization:{provider}:error:{Serialize(new { provider, error, errorCode })}", hasToken: false, status);
 
 	private static HttpResponseData SuccessPage(HttpRequestData request, CmsAuthSettings settings, string token) =>
-		Page(request, settings, "authorizing:github", $"authorization:github:success:{Serialize(new { provider = "github", token })}", hasToken: true);
+		RenderHandshakePage(request, settings, "authorizing:github", $"authorization:github:success:{Serialize(new { provider = "github", token })}", hasToken: true);
 
 	/// <summary>Serialisierung wie `serialize` im Referenz-Worker: JSON mit `<` als `\u003c`, damit Inline-Script sicher bleibt.</summary>
 	private static string Serialize(object? value) => JsonSerializer.Serialize(value, JsonOptions).Replace("<", "\\u003c", StringComparison.Ordinal);
 
 	private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-	private static HttpResponseData Page(HttpRequestData request, CmsAuthSettings settings, string handshake, string message, bool hasToken, HttpStatusCode status = HttpStatusCode.OK)
+	private static HttpResponseData RenderHandshakePage(HttpRequestData request, CmsAuthSettings settings, string handshake, string message, bool hasToken, HttpStatusCode status = HttpStatusCode.OK)
 	{
 		var html = Template
 			.Replace("%TRUSTED_PATTERNS%", Serialize(settings.AllowedOrigins))
