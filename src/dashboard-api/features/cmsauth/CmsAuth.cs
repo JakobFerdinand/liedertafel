@@ -206,7 +206,10 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 		catch (Exception ex)
 		{
 			logger.LogError(ex, "CMS-Auth: Minten des GitHub Installation-Tokens ist fehlgeschlagen.");
-			return ErrorPage(request, settings, "TOKEN_REQUEST_FAILED", "Failed to request an access token. Please try again later.");
+			// Die Ausnahmemeldung enthält keine Secrets (Statuscodes, Parse- und Netzfehler); sie
+			// steht deshalb auf der Fehlerseite, damit der Anmeldebildschirm ohne Log-Zugriff
+			// diagnostisch bleibt.
+			return ErrorPage(request, settings, "TOKEN_REQUEST_FAILED", $"Failed to request an access token. Please try again later. ({ex.Message})");
 		}
 		logger.LogInformation("CMS-Auth: Installation-Token für {User} ausgestellt.", userDetails ?? "unbekannt");
 		return SuccessPage(request, settings, token);
