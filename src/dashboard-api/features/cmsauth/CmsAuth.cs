@@ -12,17 +12,20 @@ using Microsoft.Extensions.Logging;
 
 namespace DashboardApi.Features.CmsAuth;
 
-/// <summary>Fehler beim Minten des GitHub Installation-Tokens; führt zur Fehlerseite TOKEN_REQUEST_FAILED.</summary>
+/// <summary>Fehler beim Tauschen des Autorisierungscodes; führt zu einer Fehlerseite mit Detail.</summary>
 public sealed class CmsAuthException(string message, Exception? innerException = null) : Exception(message, innerException);
 
-/// <summary>Settings aus den Umgebungsvariablen (CmsAuth__*), konsistent zum Portal-verwalteten App-Setting.</summary>
-public sealed record CmsAuthSettings(string[] AllowedOrigins, string? GitHubAppId, string? GitHubInstallationId, string? GitHubPrivateKey)
+/// <summary>
+/// Settings aus den Umgebungsvariablen (CmsAuth__*). Das Relay nutzt den OAuth-User-Flow der
+/// GitHub App (wie der Referenz-Worker sveltia-cms-auth): Sveltias Sign-in liest zwingend das
+/// Nutzerprofil (GET /user), das mit Installation-Tokens grundsätzlich nicht erreichbar ist.
+/// </summary>
+public sealed record CmsAuthSettings(string[] AllowedOrigins, string? ClientId, string? ClientSecret)
 {
 	public static CmsAuthSettings FromEnvironment() => new(
 		ParseAllowedOrigins(Environment.GetEnvironmentVariable("CmsAuth__AllowedOrigins")),
-		Environment.GetEnvironmentVariable("CmsAuth__GitHubAppId"),
-		Environment.GetEnvironmentVariable("CmsAuth__GitHubInstallationId"),
-		Environment.GetEnvironmentVariable("CmsAuth__GitHubPrivateKey"));
+		Environment.GetEnvironmentVariable("CmsAuth__GitHubClientId"),
+		Environment.GetEnvironmentVariable("CmsAuth__GitHubClientSecret"));
 
 	/// <summary>Kommagetrennte Hostnamen mit optionalem Wildcard `*` zu verankerten Regex-Quellen (`*` → `.+`, sonst escaped) — gleiche Regeln wie im Referenz-Worker.</summary>
 	private static string[] ParseAllowedOrigins(string? raw) => (raw ?? "")
@@ -43,182 +46,260 @@ public sealed record CmsAuthSettings(string[] AllowedOrigins, string? GitHubAppI
 
 	/// <summary>Der Token wird im Handshake-HTML ausgeliefert; ohne Opener-Origin-Allowlist darf er nicht ausgestellt werden.</summary>
 	public bool IsConfigured => AllowedOrigins.Length > 0 &&
-		!string.IsNullOrWhiteSpace(GitHubAppId) && !string.IsNullOrWhiteSpace(GitHubInstallationId) && !string.IsNullOrWhiteSpace(GitHubPrivateKey);
+		!string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
 
 	public bool MatchesHostname(string hostname) => AllowedOrigins.Any(pattern => Regex.IsMatch(hostname, pattern));
-
-	internal string PrivateKeyPem => (GitHubPrivateKey ?? "").Replace("\\n", "\n", StringComparison.Ordinal);
 }
 
-/// <summary>
-/// Mints GitHub App Installation-Tokens (RS256-JWT → POST /app/installations/{id}/access_tokens)
-/// und hält sie im Memory, bis fünf Minuten vor Ablauf (GitHub: eine Stunde gültig).
-/// </summary>
-public sealed class GitHubAppTokenProvider
+/// <summary>GitHub-HTTP-Austausch für den OAuth-User-Flow (Code- und Refresh-Token-Tausch).</summary>
+public static class GitHubOAuth
 {
-	private sealed record InstallationToken(string Value, DateTimeOffset ExpiresAt);
 	private static readonly HttpClient Http = CreateClient();
-	private readonly SemaphoreSlim gate = new(1, 1);
-	private InstallationToken? cached;
 
 	private static HttpClient CreateClient()
 	{
 		var client = new HttpClient();
 		client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("liedertafel-dashboard-api", "1.0"));
 		client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-		client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
 		return client;
 	}
 
-	public async Task<string> GetInstallationTokenAsync(CmsAuthSettings settings, CancellationToken cancellationToken)
+	/// <summary>Tauscht einen Parameter-Tausch (Code oder Refresh-Token) gegen Token-Antwort-JSON.</summary>
+	public static async Task<string> ExchangeAsync(Dictionary<string, string> parameters, CancellationToken cancellationToken)
 	{
-		EnsureConfigured(settings);
-		await gate.WaitAsync(cancellationToken);
+		HttpResponseMessage response;
 		try
 		{
-			if (cached is { } entry && entry.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5)) return entry.Value;
-			cached = await MintAsync(settings, cancellationToken);
-			return cached.Value;
+			using var request = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
+			{
+				Content = new StringContent(JsonSerializer.Serialize(parameters), Encoding.UTF8, "application/json"),
+			};
+			response = await Http.SendAsync(request, cancellationToken);
 		}
-		finally { gate.Release(); }
-	}
-
-	private static void EnsureConfigured(CmsAuthSettings settings)
-	{
-		if (string.IsNullOrWhiteSpace(settings.GitHubAppId) || string.IsNullOrWhiteSpace(settings.GitHubInstallationId) || string.IsNullOrWhiteSpace(settings.GitHubPrivateKey))
-			throw new CmsAuthException("CmsAuth__GitHubAppId, CmsAuth__GitHubInstallationId oder CmsAuth__GitHubPrivateKey ist nicht gesetzt.");
-		if (settings.AllowedOrigins.Length == 0)
-			throw new CmsAuthException("CmsAuth__AllowedOrigins ist nicht gesetzt; ohne Opener-Origin-Allowlist wird kein Token ausgestellt.");
-	}
-
-	private static async Task<InstallationToken> MintAsync(CmsAuthSettings settings, CancellationToken cancellationToken)
-	{
-		using var request = new HttpRequestMessage(HttpMethod.Post, $"https://api.github.com/app/installations/{settings.GitHubInstallationId}/access_tokens");
-		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateJwt(settings));
-		HttpResponseMessage response;
-		try { response = await Http.SendAsync(request, cancellationToken); }
 		catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested)
 		{
-			throw new CmsAuthException("GitHub ist nicht erreichbar; die Installation-Token-Anfrage ist fehlgeschlagen.", ex);
+			throw new CmsAuthException("GitHub ist nicht erreichbar; die Token-Anfrage ist fehlgeschlagen.", ex);
 		}
 		using (response)
 		{
 			var content = await response.Content.ReadAsStringAsync(cancellationToken);
 			if (!response.IsSuccessStatusCode)
-				throw new CmsAuthException($"GitHub hat das Minten des Installation-Tokens abgelehnt (HTTP {(int)response.StatusCode}).");
-			return Parse(content);
+				throw new CmsAuthException($"GitHub hat die Token-Anfrage abgelehnt (HTTP {(int)response.StatusCode}).");
+			return content;
 		}
 	}
-
-	private static InstallationToken Parse(string content)
-	{
-		JsonDocument document;
-		try { document = JsonDocument.Parse(content); }
-		catch (JsonException ex) { throw new CmsAuthException("Die Antwort von GitHub zum Installation-Token ist kein gültiges JSON.", ex); }
-		using (document)
-		{
-			var token = document.RootElement.TryGetProperty("token", out var tokenElement) && tokenElement.ValueKind == JsonValueKind.String ? tokenElement.GetString() : null;
-			if (string.IsNullOrEmpty(token))
-				throw new CmsAuthException("Die Antwort von GitHub enthält kein Installation-Token.");
-			// GitHub lässt Tokens eine Stunde laufen; ohne expires_at wird dieser Wert angenommen.
-			var expiresAt = document.RootElement.TryGetProperty("expires_at", out var expiresElement) && expiresElement.ValueKind == JsonValueKind.String &&
-				DateTimeOffset.TryParse(expiresElement.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
-				? parsed : DateTimeOffset.UtcNow.AddMinutes(55);
-			return new(token, expiresAt);
-		}
-	}
-
-	/// <summary>RS256-JWT mit iss = App-ID, iat = jetzt − 60 s und exp = jetzt + 9 Minuten
-	/// (Spanne 600 s, GitHub-Doku-Obergrenze), signiert mit dem PEM-Privatschlüssel.</summary>
-	internal static string CreateJwt(CmsAuthSettings settings)
-	{
-		var now = DateTimeOffset.UtcNow;
-		var header = Encode(new { alg = "RS256", typ = "JWT" });
-		var payload = Encode(new { iss = settings.GitHubAppId, iat = now.AddSeconds(-60).ToUnixTimeSeconds(), exp = now.AddSeconds(540).ToUnixTimeSeconds() });
-		var input = $"{header}.{payload}";
-		byte[] signature;
-		try
-		{
-			using var rsa = RSA.Create();
-			rsa.ImportFromPem(settings.PrivateKeyPem);
-			signature = rsa.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-		}
-		catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException)
-		{
-			throw new CmsAuthException("Der private Schlüssel der GitHub App ist kein gültiges PEM.", ex);
-		}
-		return $"{input}.{EncodeSignature(signature)}";
-	}
-
-	/// <summary>Base64url für die rohe Signatur. Wichtig: nicht über `Encode` laufen lassen —
-	/// System.Text.Json serialisiert ein `byte[]` als Base64-String, das wäre eine doppelte
-	/// Kodierung und GitHub könnte das JWT nicht dekodieren.</summary>
-	private static string EncodeSignature(byte[] signature) => Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-	private static string Encode(object value) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
 
-/// <summary>Sveltia-Handshake als HTML, exakt nach dem Referenz-Worker sveltia-cms-auth (outputHTML).</summary>
-public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
+/// <summary>Sveltia-Handshake als HTML und Refresh-Endpoint, exakt nach dem Referenz-Worker
+/// sveltia-cms-auth: Auth-Redirect mit CSRF-Cookie, Callback-Tausch gegen Client-Secret,
+/// Refresh-POST mit Origin-Prüfung.</summary>
+public class CmsAuth(ILogger<CmsAuth> logger)
 {
 	[Function("cms-auth")]
 	public async Task<HttpResponseData> Run(
-		[HttpTrigger(AuthorizationLevel.Function, "get", "post", Route = "cms-auth")] HttpRequestData request,
+		[HttpTrigger(AuthorizationLevel.Function, "get", "post", "options", Route = "cms-auth/{action?}")] HttpRequestData request,
 		CancellationToken cancellationToken)
 	{
-		if (!string.Equals(request.Method, "GET", StringComparison.OrdinalIgnoreCase))
+		// /api/cms-auth → Auth-Redirect bzw. Refresh; /api/cms-auth/callback → der GitHub-Redirect.
+		var action = request.Url.AbsolutePath.TrimEnd('/').Split('/').Last();
+		return request.Method switch
 		{
-			logger.LogWarning("CMS-Auth: Methode {Method} abgelehnt.", request.Method);
-			var notAllowed = request.CreateResponse(HttpStatusCode.MethodNotAllowed);
-			notAllowed.Headers.Add("Allow", "GET");
-			notAllowed.Headers.Add("Cache-Control", "no-store");
-			return notAllowed;
-		}
+			"GET" when action == "callback" => await CallbackAsync(request, cancellationToken),
+			"GET" => await AuthAsync(request),
+			"POST" => await RefreshAsync(request, cancellationToken),
+			"OPTIONS" => Preflight(request),
+			_ => MethodNotAllowed(request),
+		};
+	}
 
-		// Settings einmal pro Request lesen und an den Token-Provider durchreichen.
+	/// <summary>Erster Schritt: EasyAuth-Prüfung, dann Redirect zu GitHub mit CSRF-Cookie.</summary>
+	private async Task<HttpResponseData> AuthAsync(HttpRequestData request)
+	{
 		var settings = CmsAuthSettings.FromEnvironment();
-
-		// Sveltia sendet den Backend-Namen; nur `github` wird unterstützt. Der Name wird im Fehler
-		// zurückgespiegelt, damit das CMS die Meldung annimmt statt ewig zu warten.
 		var provider = request.Query["provider"];
 		if (provider != "github")
 		{
+			// Echo des Backend-Namens, damit das CMS die Meldung annimmt statt ewig zu warten.
 			var echo = provider != null && Regex.IsMatch(provider, "^[a-z-]+$") ? provider : "unknown";
 			return ErrorPage(request, settings, "UNSUPPORTED_BACKEND", "Your Git backend is not supported by the authenticator.", echo);
 		}
 
-		// EasyAuth-Pflicht: wie bei den Pageview-Endpunkten nur admin/collaborator; die Fehlerseite
-		// enthält bewusst keinen Token. Sonst 403-artiger Status, gleiche Handshake-Fehlerform.
 		var (allowed, userDetails) = ReadPrincipal(request);
 		if (allowed) logger.LogInformation("CMS-Auth: Anfrage von {User}.", userDetails ?? "unbekannt");
 		else logger.LogWarning("CMS-Auth: Zugriff verweigert für {User}.", userDetails ?? "unbekannt");
 		if (!allowed)
 			return ErrorPage(request, settings, "UNAUTHORIZED", "Diese Seite ist nur für angemeldete Redakteure (Rolle admin oder collaborator) verfügbar.", status: HttpStatusCode.Forbidden);
 
-		// Wie im Referenz-Worker: mit konfigurierter Allowlist muss der site_id-Hostname passen.
 		var siteId = request.Query["site_id"];
 		if (settings.AllowedOrigins.Length > 0 && !settings.MatchesHostname(siteId ?? ""))
 			return ErrorPage(request, settings, "UNSUPPORTED_DOMAIN", "Your domain is not allowed to use the authenticator.");
 
 		if (!settings.IsConfigured)
 		{
-			logger.LogError("CMS-Auth: CmsAuth__AllowedOrigins, CmsAuth__GitHubAppId, CmsAuth__GitHubInstallationId oder CmsAuth__GitHubPrivateKey fehlt.");
+			logger.LogError("CMS-Auth: CmsAuth__AllowedOrigins, CmsAuth__GitHubClientId oder CmsAuth__GitHubClientSecret fehlt.");
 			return ErrorPage(request, settings, "MISCONFIGURED_CLIENT", "The GitHub App is not configured for the authenticator.");
 		}
 
-		string token;
-		try { token = await tokens.GetInstallationTokenAsync(settings, cancellationToken); }
+		// CSRF-Schutz: Zufallswert im Cookie und im state-Parameter; der Callback gleicht sie ab.
+		var csrfToken = RandomNumberGenerator.GetHexString(32, lowercase: true);
+		var redirect = $"https://github.com/login/oauth/authorize?client_id={Uri.EscapeDataString(settings.ClientId!)}&state={csrfToken}";
+		var response = request.CreateResponse(HttpStatusCode.Found);
+		response.Headers.Add("Location", redirect);
+		// Cookie läuft in 10 Minuten ab; SameSite=Lax stellt sicher, dass der Browser ihn nach dem
+		// GitHub-Redirect mitsendet.
+		response.Headers.Add("Set-Cookie", $"csrf-token=github_{csrfToken}; HttpOnly; Path=/; Max-Age=600; SameSite=Lax; Secure");
+		response.Headers.Add("Cache-Control", "no-store");
+		return response;
+	}
+
+	/// <summary>Zweiter Schritt: GitHub leitet mit `code` und `state` zurück; beides gegen das Cookie prüfen und den Code gegen das Client-Secret tauschen.</summary>
+	private async Task<HttpResponseData> CallbackAsync(HttpRequestData request, CancellationToken cancellationToken)
+	{
+		var settings = CmsAuthSettings.FromEnvironment();
+		var code = request.Query["code"];
+		var state = request.Query["state"];
+		if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
+			return ErrorPage(request, settings, "AUTH_CODE_REQUEST_FAILED", "Der Autorisierungscode fehlt. Bitte den Anmeldevorgang erneut starten.");
+
+		var csrfCookie = request.Headers.TryGetValues("Cookie", out var cookieHeader)
+			? cookieHeader
+				.Select(cookie => cookie.StartsWith("csrf-token=github_", StringComparison.Ordinal) ? cookie[18..] : null)
+				.FirstOrDefault(value => value != null)?
+				.Split(';', ',')[0].Trim()
+			: null;
+		if (string.IsNullOrEmpty(csrfCookie) || state != csrfCookie)
+			return ErrorPage(request, settings, "CSRF_DETECTED", "Möglicher CSRF-Angriff erkannt; der Anmeldevorgang wurde abgebrochen.");
+
+		var (allowed, userDetails) = ReadPrincipal(request);
+		if (!allowed)
+			return ErrorPage(request, settings, "UNAUTHORIZED", "Diese Seite ist nur für angemeldete Redakteure (Rolle admin oder collaborator) verfügbar.", status: HttpStatusCode.Forbidden);
+
+		if (!settings.IsConfigured)
+		{
+			logger.LogError("CMS-Auth: CmsAuth__AllowedOrigins, CmsAuth__GitHubClientId oder CmsAuth__GitHubClientSecret fehlt.");
+			return ErrorPage(request, settings, "MISCONFIGURED_CLIENT", "The GitHub App is not configured for the authenticator.");
+		}
+
+		string exchange;
+		try
+		{
+			exchange = await GitHubOAuth.ExchangeAsync(new Dictionary<string, string>
+			{
+				["code"] = code,
+				["client_id"] = settings.ClientId!,
+				["client_secret"] = settings.ClientSecret!,
+			}, cancellationToken);
+		}
 		catch (OperationCanceledException) { throw; }
 		catch (Exception ex)
 		{
-			logger.LogError(ex, "CMS-Auth: Minten des GitHub Installation-Tokens ist fehlgeschlagen.");
-			// Die Ausnahmemeldung enthält keine Secrets (Statuscodes, Parse- und Netzfehler). Der
-			// eigene Fehlercode ist Sveltia unbekannt und zeigt deshalb die Roh-Meldung statt einer
-			// allgemeinen Übersetzung — wichtig, weil es hier keinen Log-Zugriff gibt.
-			return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", $"Anfrage des Installation-Tokens fehlgeschlagen: {ex.Message}");
+			logger.LogError(ex, "CMS-Auth: Tausch des Autorisierungscodes ist fehlgeschlagen.");
+			// Die Meldung enthält keine Secrets (Statuscodes, Parse- und Netzfehler); der eigene
+			// Fehlercode ist Sveltia unbekannt und zeigt deshalb die Roh-Meldung — wichtig, weil es
+			// hier keinen Log-Zugriff gibt.
+			return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", $"Anfrage des Zugriffs-Tokens fehlgeschlagen: {ex.Message}");
 		}
-		logger.LogInformation("CMS-Auth: Installation-Token für {User} ausgestellt.", userDetails ?? "unbekannt");
-		return SuccessPage(request, settings, token);
+
+		JsonDocument document;
+		try { document = JsonDocument.Parse(exchange); }
+		catch (JsonException)
+		{
+			return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", "Die Antwort von GitHub zum Zugriffs-Token ist kein gültiges JSON.");
+		}
+		using (document)
+		{
+			var root = document.RootElement;
+			var token = root.TryGetProperty("access_token", out var tokenElement) && tokenElement.ValueKind == JsonValueKind.String ? tokenElement.GetString() : null;
+			var refreshToken = root.TryGetProperty("refresh_token", out var refreshElement) && refreshElement.ValueKind == JsonValueKind.String ? refreshElement.GetString() : null;
+			var error = root.TryGetProperty("error", out var errorElement) && errorElement.ValueKind == JsonValueKind.String ? errorElement.GetString() : null;
+			if (token == null && error == null)
+				return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", "Die Antwort von GitHub enthält keinen Zugriffs-Token.");
+			if (error != null)
+			{
+				logger.LogWarning("CMS-Auth: GitHub hat die Autorisierung abgelehnt: {Error}.", error);
+				return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", $"GitHub hat die Autorisierung abgelehnt: {error}");
+			}
+			logger.LogInformation("CMS-Auth: Zugriffs-Token für {User} ausgestellt.", userDetails ?? "unbekannt");
+			return SuccessPage(request, settings, token!, refreshToken);
+		}
+	}
+
+	/// <summary>Sveltia tauscht das ablaufende User-Access-Token (8 Stunden) per POST mit dem Refresh-Token; das Secret verbleibt serverseitig. Antwort wird unverändert durchgereicht.</summary>
+	private async Task<HttpResponseData> RefreshAsync(HttpRequestData request, CancellationToken cancellationToken)
+	{
+		var settings = CmsAuthSettings.FromEnvironment();
+		var corsHeaders = GetCorsHeaders(request, settings);
+		if (corsHeaders == null)
+			return JsonResponse(request, HttpStatusCode.Forbidden, new { error = "unsupported_domain" }, null);
+
+		string? body;
+		try { body = await new StreamReader(request.Body).ReadToEndAsync(cancellationToken); }
+		catch (OperationCanceledException) { throw; }
+
+		string? refreshToken = null;
+		string? grantType = null;
+		try
+		{
+			using var json = JsonDocument.Parse(body ?? "");
+			grantType = json.RootElement.TryGetProperty("grant_type", out var grantElement) && grantElement.ValueKind == JsonValueKind.String ? grantElement.GetString() : null;
+			refreshToken = json.RootElement.TryGetProperty("refresh_token", out var refreshElement) && refreshElement.ValueKind == JsonValueKind.String ? refreshElement.GetString() : null;
+		}
+		catch (JsonException) { /* fällt auf invalid_request durch */ }
+
+		if (grantType != "refresh_token" || string.IsNullOrEmpty(refreshToken))
+			return JsonResponse(request, HttpStatusCode.BadRequest, new { error = "invalid_request" }, corsHeaders);
+
+		if (!settings.IsConfigured)
+			return JsonResponse(request, HttpStatusCode.InternalServerError, new { error = "misconfigured_client" }, corsHeaders);
+
+		var passthrough = await GitHubOAuth.ExchangeAsync(new Dictionary<string, string>
+		{
+			["grant_type"] = "refresh_token",
+			["refresh_token"] = refreshToken!,
+			["client_id"] = settings.ClientId!,
+			["client_secret"] = settings.ClientSecret!,
+		}, cancellationToken);
+		// GitHub meldet ungültige Refresh-Tokens mit 200 und einer `error`-Eigenschaft, die das CMS
+		// verarbeitet; deshalb wird das Ergebnis unverändert durchgereicht.
+		return JsonResponse(request, HttpStatusCode.OK, passthrough, corsHeaders, raw: true);
+	}
+
+	/// <summary>CORS für den Token-Endpoint: Der Origin-Header ist von Nicht-Browser-Clients fälschbar, deshalb autorisiert das Refresh-Token selbst — die Allowlist stoppt nur fremde Websites.</summary>
+	private static Dictionary<string, string>? GetCorsHeaders(HttpRequestData request, CmsAuthSettings settings)
+	{
+		var origin = request.Headers.TryGetValues("Origin", out var values) ? values.FirstOrDefault() : null;
+		if (origin == null) return null;
+		string hostname;
+		try { hostname = new Uri(origin).Host; }
+		catch (UriFormatException) { return null; }
+		if (hostname.Length == 0 || (settings.AllowedOrigins.Length > 0 && !settings.MatchesHostname(hostname)))
+			return null;
+		return new Dictionary<string, string>
+		{
+			["Access-Control-Allow-Origin"] = origin,
+			["Access-Control-Allow-Credentials"] = "true",
+			["Access-Control-Allow-Methods"] = "POST",
+			["Access-Control-Allow-Headers"] = "Accept, Content-Type",
+			["Access-Control-Max-Age"] = "86400",
+			["Vary"] = "Origin",
+		};
+	}
+
+	private static HttpResponseData Preflight(HttpRequestData request)
+	{
+		var settings = CmsAuthSettings.FromEnvironment();
+		var corsHeaders = GetCorsHeaders(request, settings);
+		var response = request.CreateResponse(HttpStatusCode.NoContent);
+		foreach (var (name, value) in corsHeaders ?? new Dictionary<string, string>()) response.Headers.Add(name, value);
+		return response;
+	}
+
+	private static HttpResponseData MethodNotAllowed(HttpRequestData request)
+	{
+		var response = request.CreateResponse(HttpStatusCode.MethodNotAllowed);
+		response.Headers.Add("Allow", "GET, POST, OPTIONS");
+		response.Headers.Add("Cache-Control", "no-store");
+		return response;
 	}
 
 	/// <summary>X-MS-CLIENT-PRINCIPAL (base64-JSON) lesen; erlaubt nur die Rollen admin und collaborator.</summary>
@@ -244,8 +325,18 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 	private static HttpResponseData ErrorPage(HttpRequestData request, CmsAuthSettings settings, string errorCode, string error, string provider = "github", HttpStatusCode status = HttpStatusCode.OK) =>
 		RenderHandshakePage(request, settings, $"authorizing:{provider}", $"authorization:{provider}:error:{Serialize(new { provider, error, errorCode })}", hasToken: false, status);
 
-	private static HttpResponseData SuccessPage(HttpRequestData request, CmsAuthSettings settings, string token) =>
-		RenderHandshakePage(request, settings, "authorizing:github", $"authorization:github:success:{Serialize(new { provider = "github", token })}", hasToken: true);
+	private static HttpResponseData SuccessPage(HttpRequestData request, CmsAuthSettings settings, string token, string? refreshToken) =>
+		RenderHandshakePage(request, settings, "authorizing:github", $"authorization:github:success:{Serialize(new { provider = "github", token, refreshToken })}", hasToken: true);
+
+	private static HttpResponseData JsonResponse(HttpRequestData request, HttpStatusCode status, object body, Dictionary<string, string>? corsHeaders, bool raw = false)
+	{
+		var response = request.CreateResponse(status);
+		response.Headers.Add("Content-Type", "application/json; charset=utf-8");
+		response.Headers.Add("Cache-Control", "no-store");
+		foreach (var (name, value) in corsHeaders ?? new Dictionary<string, string>()) response.Headers.Add(name, value);
+		response.WriteString(raw ? JsonSerializer.Serialize(body) : JsonSerializer.Serialize(body, JsonOptions));
+		return response;
+	}
 
 	/// <summary>Serialisierung wie `serialize` im Referenz-Worker: JSON mit `<` als `\u003c`, damit Inline-Script sicher bleibt.</summary>
 	private static string Serialize(object? value) => JsonSerializer.Serialize(value, JsonOptions).Replace("<", "\\u003c", StringComparison.Ordinal);
@@ -262,6 +353,7 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 		var response = request.CreateResponse(status);
 		response.Headers.Add("Content-Type", "text/html; charset=utf-8");
 		response.Headers.Add("Cache-Control", "no-store");
+		response.Headers.Add("Set-Cookie", "csrf-token=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure");
 		response.WriteString(html);
 		return response;
 	}

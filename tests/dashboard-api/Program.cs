@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Azure;
 using Azure.Data.Tables;
 using Azure.Data.Tables.Models;
@@ -184,7 +185,7 @@ foreach (var day in new[] { spring, autumn })
 	Check(edgeRows.Select(r => r.Path).Order().SequenceEqual(["/last", "/start"]), $"reader scans the UTC partitions covering Vienna day {day.Start:yyyy-MM-dd}");
 }
 // CMS auth relay: EasyAuth gate, allowlist and handshake error pages follow the Sveltia reference worker.
-var cms = new CmsAuth(new GitHubAppTokenProvider(), NullLogger<CmsAuth>.Instance);
+var cms = new CmsAuth(NullLogger<CmsAuth>.Instance);
 async Task<(HttpStatusCode Status, string Body, HttpResponseData Response)> ReadHtml(Task<HttpResponseData> action)
 {
 	var response = await action;
@@ -205,8 +206,6 @@ Check(cmsSettings.AllowedOrigins.SequenceEqual(["^dashboard\\.liedertafel-mining
 Check(cmsSettings.MatchesHostname("dashboard.liedertafel-mining.at") && cmsSettings.MatchesHostname("evil.azurestaticapps.net"), "allowlist matches the exact host and wildcard subdomains");
 Check(!cmsSettings.MatchesHostname("evil-dashboard.liedertafel-mining.at") && !cmsSettings.MatchesHostname("azurestaticapps.net") && !cmsSettings.MatchesHostname(""), "allowlist rejects lookalike hosts and bare suffixes");
 Check(!CmsAuthSettings.FromEnvironment().IsConfigured, "missing GitHub App settings leave the endpoint misconfigured");
-var cmsPost = await ReadHtml(cms.Run(new Request("cms-auth", "POST"), default));
-Check(cmsPost.Status == HttpStatusCode.MethodNotAllowed && !cmsPost.Body.Contains("authorizing"), "cms-auth answers POST with 405 and without any handshake page");
 var cmsHtml = await ReadHtml(cms.Run(new Request("cms-auth?provider=gitlab"), default));
 Check(cmsHtml.Status == HttpStatusCode.OK && cmsHtml.Body.Contains("authorizing:gitlab") && cmsHtml.Body.Contains("UNSUPPORTED_BACKEND"), "unsupported backends are echoed in the handshake error page");
 Check(cmsHtml.Response.Headers.GetValues("Content-Type").Single() == "text/html; charset=utf-8" && cmsHtml.Response.Headers.GetValues("Cache-Control").Single() == "no-store", "handshake pages are text/html and no-store");
@@ -228,36 +227,45 @@ Check(cmsAllowed.Body.Contains("MISCONFIGURED_CLIENT") && !cmsAllowed.Body.Conta
 Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", null);
 var cmsNoList = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
 Check(cmsNoList.Body.Contains("MISCONFIGURED_CLIENT"), "without an allowlist no token page is served, only the misconfiguration error");
-// CMS JWT: drei Segmente, rohe 256-Byte-Signatur (Regression gegen die versehentlich doppelte
-// Base64-Kodierung, die GitHub mit "could not be decoded" ablehnt) und gültige Claims.
-var cmsKey = RSA.Create(2048);
-try
+// OAuth-User-Flow nach dem Referenz-Worker: Auth-Redirect mit CSRF-Cookie, Callback-Tausch,
+// Refresh-POST. Konfigurierte Einstellungen setzen:
+Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", "dashboard.liedertafel-mining.at");
+Environment.SetEnvironmentVariable("CmsAuth__GitHubClientId", "Iv1_testclientid");
+Environment.SetEnvironmentVariable("CmsAuth__GitHubClientSecret", "test-secret");
+Check(CmsAuthSettings.FromEnvironment().IsConfigured, "configured client id and secret make the endpoint usable");
+var cmsRedirect = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
+Check(cmsRedirect.Status == HttpStatusCode.Found, "auth redirects to github for the authorize step");
+var setCookie = cmsRedirect.Response.Headers.GetValues("Set-Cookie").Single();
+Check(setCookie.StartsWith("csrf-token=github_") && setCookie.Contains("HttpOnly") && setCookie.Contains("SameSite=Lax"), "auth sets an HttpOnly SameSite=Lax csrf cookie");
+var csrfToken = setCookie["csrf-token=github_".Length..].Split(';')[0];
+Check(csrfToken.Length == 32 && Regex.IsMatch(csrfToken, "^[0-9a-f]+$"), "the csrf token is a 32-character hex string");
+var location = cmsRedirect.Response.Headers.GetValues("Location").Single();
+Check(location.StartsWith("https://github.com/login/oauth/authorize?") && location.Contains("client_id=Iv1_testclientid") && location.EndsWith("state=" + csrfToken), "auth redirects with the client id and the state matching the csrf cookie");
+var cmsCallback = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback?code=test-code&state=wrong", "admin"), default));
+Check(cmsCallback.Body.Contains("CSRF_DETECTED"), "callback rejects a state that does not match the csrf cookie");
+var cmsNoCookie = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "admin"), default));
+Check(cmsNoCookie.Body.Contains("CSRF_DETECTED"), "callback without the csrf cookie is rejected");
+var cmsCallbackNoCode = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback", "admin"), default));
+Check(cmsCallbackNoCode.Body.Contains("AUTH_CODE_REQUEST_FAILED"), "callback without code or state asks to restart the sign-in");
+// Refresh-POST: falsche Grant-Requests antworten mit invalid_request, fremde Origins mit 403.
+var cmsRefresh = await ReadHtml(cms.Run(WithRefreshBody("{}", origin: "https://dashboard.liedertafel-mining.at"), default));
+Check(cmsRefresh.Status == HttpStatusCode.BadRequest && cmsRefresh.Body.Contains("invalid_request"), "refresh without grant type and token answers invalid_request");
+var cmsRefreshBad = await ReadHtml(cms.Run(WithRefreshBody("""{"grant_type":"password"}""", origin: "https://dashboard.liedertafel-mining.at"), default));
+Check(cmsRefreshBad.Status == HttpStatusCode.BadRequest, "refresh with an unsupported grant type answers invalid_request");
+var cmsRefreshForeign = await ReadHtml(cms.Run(WithRefreshBody("""{"grant_type":"refresh_token","refresh_token":"x"}""", origin: "https://evil.example.org"), default));
+Check(cmsRefreshForeign.Status == HttpStatusCode.Forbidden && cmsRefreshForeign.Body.Contains("unsupported_domain"), "refresh requests from origins outside the allowlist are rejected");
+Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", null);
+Environment.SetEnvironmentVariable("CmsAuth__GitHubClientId", null);
+Environment.SetEnvironmentVariable("CmsAuth__GitHubClientSecret", null);
+
+static Request WithRefreshBody(string body, string route = "cms-auth", string? origin = null)
 {
-	static string Pem(byte[] der, string type)
-	{
-		var body = Convert.ToBase64String(der);
-		return $"-----BEGIN {type}-----\n{string.Join("\n", Enumerable.Range(0, (body.Length + 63) / 64).Select(i => body.Substring(i * 64, Math.Min(64, body.Length - i * 64))))}\n-----END {type}-----";
-	}
-	static byte[] Base64Url(string value)
-	{
-		var padded = value.Replace('-', '+').Replace('_', '/') + (value.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
-		return Convert.FromBase64String(padded);
-	}
-	var jwtSettings = new CmsAuthSettings(["^test$"], "123456", "789", Pem(cmsKey.ExportRSAPrivateKey(), "RSA PRIVATE KEY"));
-	var jwt = GitHubAppTokenProvider.CreateJwt(jwtSettings);
-	var segments = jwt.Split('.');
-	Check(segments.Length == 3, "cms jwt has three segments");
-	var signature = Base64Url(segments[2]);
-	Check(signature.Length == 256, "cms jwt signature is a plain 256-byte rsa signature, not double-encoded");
-	var signedInput = $"{segments[0]}.{segments[1]}";
-	Check(cmsKey.VerifyData(Encoding.ASCII.GetBytes(signedInput), signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1), "cms jwt signature verifies against the app key");
-	var claims = JsonDocument.Parse(Encoding.UTF8.GetString(Base64Url(segments[1]))).RootElement;
-	Check(claims.GetProperty("iss").GetString() == "123456", "cms jwt iss is the app id");
-	Check(claims.GetProperty("exp").GetInt64() - claims.GetProperty("iat").GetInt64() == 600, "cms jwt iat-to-exp span stays within github's 10 minute limit");
-	var cmsHeader = Encoding.UTF8.GetString(Base64Url(segments[0]));
-	Check(cmsHeader == """{"alg":"RS256","typ":"JWT"}""", "cms jwt header is plain rs256 json");
+	var request = new Request(route, "POST");
+	request.BodyStream.Write(Encoding.UTF8.GetBytes(body));
+	request.BodyStream.Position = 0;
+	if (origin != null) request.Headers.Add("Origin", origin);
+	return request;
 }
-finally { cmsKey.Dispose(); }
 
 // Config regression guard: the Sveltia CMS config must stay valid YAML — tab indentation breaks it.
 static string FindRepoFile(string relative)
@@ -318,7 +326,9 @@ sealed class FakeReader(IReadOnlyList<PageViewEntity> rows) : IInsightReader
 }
 sealed class Request(string route, string method = "GET") : HttpRequestData(new TestContext())
 {
-	public override Stream Body { get; } = new MemoryStream();
+	private readonly MemoryStream bodyStream = new();
+	public MemoryStream BodyStream => bodyStream;
+	public override Stream Body => bodyStream;
 	public override HttpHeadersCollection Headers { get; } = new();
 	public override IReadOnlyCollection<IHttpCookie> Cookies => [];
 	public override Uri Url { get; } = new("http://localhost/api/pageviews/" + route);

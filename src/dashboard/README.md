@@ -16,15 +16,19 @@ pnpm run dev
 Chronik editors (non-technical) use it to edit the website's Geschichte entries
 (`src/website/src/content/history`) directly in the browser. On save, Sveltia
 commits to `main` of `JakobFerdinand/liedertafel`, and the website rebuilds
-automatically (push on `main`, `build-and-deploy-website.yml`). Commits appear
-under the shared GitHub App; editors never handle a token themselves.
+automatically (push on `main`, `build-and-deploy-website.yml`).
 
 Sign-in is relayed by the `/api/cms-auth` endpoint of `src/dashboard-api`
-(`src/dashboard-api/features/cmsauth/CmsAuth.cs`): it requires the existing
-EasyAuth session (roles `admin`/`collaborator`) and mints a GitHub App
-installation token that is handed to the Sveltia popup via `postMessage`.
-There is no GitHub OAuth dance and no refresh endpoint — the token is valid
-for one hour.
+(`src/dashboard-api/features/cmsauth/CmsAuth.cs`). It requires the existing
+EasyAuth session (roles `admin`/`collaborator`) and runs the OAuth user flow of
+the GitHub App (same as the reference worker `sveltia-cms-auth`): redirect to
+GitHub with a CSRF cookie, the callback exchanges the code against the client
+secret, and the user access token plus refresh token reach the Sveltia popup
+via `postMessage`. Sveltia's sign-in reads the user profile (`GET /user`), which
+installation tokens cannot serve — that is why the relay issues a user access
+token. Editors see GitHub's own authorization page once; afterwards Sveltia
+renews the token automatically via the relay's refresh endpoint. Commits are
+attributed to the editor's GitHub account.
 
 The Sveltia bundle is vendored: `public/static-admin/sveltia-cms.js` is the
 minified build of `@sveltia/cms@5.7.0` from unpkg (source and license:
@@ -38,44 +42,49 @@ collection overriding it to `img`.
 
 ### Einmalig-Setup (Portal, vom Techniker)
 
-1. **GitHub App anlegen** — Permissions: *Contents* Read/Write und
-   *Pull requests* Read/Write. Nur auf `JakobFerdinand/liedertafel`
-   installieren (nicht organisationweit).
-2. **App-Settings der Dashboard-SWA** (`liedertafel-dashboard`) im Portal
+1. **GitHub App anlegen** — Permission: *Contents* Read/Write (der Simple-Modus
+   committet direkt auf `main`; Pull-requests wird erst für den Editorial
+   Workflow gebraucht). Nur auf `JakobFerdinand/liedertafel` installieren.
+2. **GitHub App konfigurieren** (Einstellungsseite der App):
+   - *Callback URL*: `https://dashboard.liedertafel-mining.at/api/cms-auth/callback`
+   - *Client secret* generieren („Generate a new client secret")
+3. **App-Settings der Dashboard-SWA** (`liedertafel-dashboard`) im Portal
    hinterlegen:
 
    | Setting | Wert |
    | --- | --- |
-   | `CmsAuth__GitHubAppId` | App-ID der GitHub App |
-   | `CmsAuth__GitHubInstallationId` | Installations-ID (aus der Installations-URL) |
-   | `CmsAuth__GitHubPrivateKey` | PEM-Private-Key, mehrzeilig oder mit `\n`-Sequenzen |
+   | `CmsAuth__GitHubClientId` | Client-ID der GitHub App (App-Einstellungsseite) |
+   | `CmsAuth__GitHubClientSecret` | Der generierte Client-Secret |
    | `CmsAuth__AllowedOrigins` | Kommagetrennte Hostnamen; mindestens `dashboard.liedertafel-mining.at` |
 
    `CmsAuth__AllowedOrigins` unterstützt den Wildcard `*` (→ `.+`), z. B.
    `dashboard.liedertafel-mining.at,*.azurestaticapps.net`. Ohne passende
    Allowlist wird kein Token ausgestellt.
-3. **Keine echten Werte ins Repo.** Diese App-Settings sind Portal-verwaltet
+4. **Keine echten Werte ins Repo.** Diese App-Settings sind Portal-verwaltet
    wie `StorageConnection` — bewusst keine Bicep-Änderung.
 
 ### Redakteur-Workflow
 
 1. Im Dashboard anmelden (EasyAuth) und `/static-admin/` öffnen.
-2. Chronik-Eintrag bearbeiten und speichern — der Commit landet direkt auf
-   `main`, die Website baut automatisch neu (~2 min).
-3. Bilder landen in `src/content/history/img` und werden im Eintrag als
+2. Bei *Sign in* öffnet das Popup die GitHub-Autorisierungsseite — einmalig
+   „Authorize" klicken (danach merkt sich GitHub das); das Popup schließt sich
+   selbst und die Chronik erscheint.
+3. Chronik-Eintrag bearbeiten und speichern — der Commit landet direkt auf
+   `main`, die Website baut automatisch neu (~2 min), Commits unter der
+   GitHub-Identität des Redakteurs.
+4. Bilder landen in `src/content/history/img` und werden im Eintrag als
    `./img/…` referenziert (wie in den bestehenden Einträgen).
 
-Der Installation-Token läuft nach **einer Stunde** ab: die CMS-Seite neu
-laden — die Anmeldung erfolgt dann automatisch (es wird ein neues Token
-gemintet). Popup-Edgefall: wenn die EasyAuth-Sitzung abgelaufen ist, das
-Popup schließen und erneut auf *Sign-in* klicken.
+Sitzungen werden per Refresh-Token automatisch verlängert — kein periodisches
+Neuanmelden nötig. Popup-Edgefall: wenn die EasyAuth-Sitzung abgelaufen ist,
+das Popup schließen und erneut auf *Sign-in* klicken.
 
 ### Später: Editorial Workflow
 
 Derzeit committet Sveltia direkt auf `main` (Simple-Modus). Später lässt sich
 der Draft→PR-Workflow einschalten: `publish_mode: editorial_workflow` in
-`config.yml`. Der Installation-Token braucht dafür die Pull-requests-Permission,
-die in der GitHub App bereits vorgesehen ist.
+`config.yml`. Der Token braucht dafür die Pull-requests-Permission in der
+GitHub App (zusetzen unter *Permissions*).
 
 ### Troubleshooting
 
@@ -85,6 +94,8 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 | --- | --- |
 | `UNSUPPORTED_BACKEND` | `config.yml` sendet ein anderes Backend als `github` |
 | `UNSUPPORTED_DOMAIN` | Der `site_id`-Hostname passt nicht auf `CmsAuth__AllowedOrigins` |
-| `MISCONFIGURED_CLIENT` | Eins der Settings `CmsAuth__GitHubAppId`, `CmsAuth__GitHubInstallationId` oder `CmsAuth__GitHubPrivateKey` fehlt |
-| `CMS_TOKEN_MINT_FAILED` | GitHub hat das Minten abgelehnt oder war nicht erreichbar (falsche App-/Installations-ID, ungültiger oder abgelaufener Private-Key, App deinstalliert). Der Detail-Grund steht direkt in der Meldung, weil es hier keinen Log-Zugriff gibt |
+| `MISCONFIGURED_CLIENT` | Eins der Settings `CmsAuth__GitHubClientId`, `CmsAuth__GitHubClientSecret` oder `CmsAuth__AllowedOrigins` fehlt |
+| `CSRF_DETECTED` | State und Cookie passten nicht zusammen (z. B. abgelaufenes Popup) — erneut anmelden |
+| `AUTH_CODE_REQUEST_FAILED` | Der Callback kam ohne Code/State an (Popup neu starten) |
+| `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung, weil es hier keinen Log-Zugriff gibt |
 | 403 / `UNAUTHORIZED` | Keine EasyAuth-Sitzung oder Rolle nicht `admin`/`collaborator` |

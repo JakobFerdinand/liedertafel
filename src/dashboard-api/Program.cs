@@ -17,7 +17,6 @@ var host = new HostBuilder()
 				"Configure it as an Azure Static Web App app setting or in local.settings.json.");
 		}
 
-		services.AddSingleton<GitHubAppTokenProvider>();
 		services.AddSingleton(new TableServiceClient(connection));
 		services.AddScoped<IInsightReader, TableInsightReader>();
 		services.AddSingleton(new SessionHandles(connection));

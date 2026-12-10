@@ -35,9 +35,28 @@ GET {{cmsBaseUrl}}?provider=gitlab
 ### CMS auth relay: no EasyAuth principal (403 error page, no token)
 GET {{cmsBaseUrl}}?provider=github
 
-### CMS auth relay: with EasyAuth principal and matching site_id (handshake HTML with the token)
+### CMS auth relay: with EasyAuth principal and matching site_id (302 to GitHub authorize + CSRF cookie)
 GET {{cmsBaseUrl}}?provider=github&site_id=dashboard.liedertafel-mining.at
 X-MS-CLIENT-PRINCIPAL: REPLACE_WITH_BASE64_PRINCIPAL
 
-### CMS auth relay: other methods are rejected with 405, without a handshake page
+### CMS auth relay: callback with a mismatching state (CSRF error page)
+GET {{cmsBaseUrl}}/callback?code=test-code&state=wrong
+
+### CMS auth relay: refresh POST without grant type (invalid_request)
 POST {{cmsBaseUrl}}
+Origin: https://dashboard.liedertafel-mining.at
+Content-Type: application/json
+
+{
+  "grant_type": "wrong"
+}
+
+### CMS auth relay: refresh POST with a foreign origin (403 unsupported_domain)
+POST {{cmsBaseUrl}}
+Origin: https://evil.example.org
+Content-Type: application/json
+
+{
+  "grant_type": "refresh_token",
+  "refresh_token": "test"
+}
