@@ -26,6 +26,16 @@ installation token that is handed to the Sveltia popup via `postMessage`.
 There is no GitHub OAuth dance and no refresh endpoint — the token is valid
 for one hour.
 
+The Sveltia bundle is vendored: `public/static-admin/sveltia-cms.js` is the
+minified build of `@sveltia/cms@5.7.0` from unpkg (source and license:
+https://github.com/sveltia/sveltia-cms). When updating, replace the file and
+record the new version in the comment above the `<script>` tag in
+`index.html` and here. The collection config mirrors `content.config.ts`
+(including the optional `image` frontmatter field — Sveltia drops
+unconfigured frontmatter fields on save); the global `media_folder` is
+deliberately repo-relative (`src/website/src/content/history/img`), with the
+collection overriding it to `img`.
+
 ### Einmalig-Setup (Portal, vom Techniker)
 
 1. **GitHub App anlegen** — Permissions: *Contents* Read/Write und

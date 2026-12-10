@@ -1,55 +1,61 @@
 backend:
-	name: github
-	repo: JakobFerdinand/liedertafel
-	branch: main
-	base_url: https://dashboard.liedertafel-mining.at
-	auth_endpoint: /api/cms-auth
+  name: github
+  repo: JakobFerdinand/liedertafel
+  branch: main
+  base_url: https://dashboard.liedertafel-mining.at
+  auth_endpoint: /api/cms-auth
 site_url: https://dashboard.liedertafel-mining.at
+# Repo-relativer Fallback, bewusst auf den Sammlungsordner der Geschichte-Einträge gelegt
+# (das Spec-Literal src/content/history/img war nicht repo-relativ konsistent); die
+# Collection unten überschreibt mit img, sodass Image-Widgets unter ./img landen.
 media_folder: src/website/src/content/history/img
-publish_mode: ''
 collections:
-	- name: geschichte
-		label: Geschichte
-		folder: src/website/src/content/history
-		slug: '{{fields.date}}_{{slug}}'
-		media_folder: img
-		public_folder: ./img
-		fields:
-			- name: date
-				label: Datum
-				widget: string
-				required: true
-				pattern:
-					- '^(\d{4}|\d{4}-\d{2}|\d{4}-\d{2}-\d{2})$'
-					- 'Datum muss im Format yyyy, yyyy-mm oder yyyy-mm-dd angegeben werden.'
-			- name: title
-				label: Titel
-				widget: string
-				required: true
-			- name: subtitle
-				label: Untertitel
-				widget: string
-				required: false
-	- name: chronik-gruppen
-		label: Chronik-Gruppen
-		files:
-			- name: geschichte
-				label: Geschichte-Gruppen
-				file: src/website/src/content/history-groups/geschichte.md
-				fields:
-					- name: groups
-						label: Gruppen
-						widget: list
-						fields:
-							- name: title
-								label: Titel
-								widget: string
-								required: true
-							- name: from
-								label: Von (Jahr)
-								widget: number
-								value_type: int
-							- name: message
-								label: Nachricht
-								widget: string
-								required: false
+  - name: geschichte
+    label: Geschichte
+    folder: src/website/src/content/history
+    slug: '{{fields.date}}_{{slug}}'
+    media_folder: img
+    public_folder: ./img
+    fields:
+      - name: date
+        label: Datum
+        widget: string
+        required: true
+        pattern:
+          - '^(\d{4}|\d{4}-\d{2}|\d{4}-\d{2}-\d{2})$'
+          - 'Datum muss im Format yyyy, yyyy-mm oder yyyy-mm-dd angegeben werden.'
+      - name: title
+        label: Titel
+        widget: string
+        required: true
+      - name: subtitle
+        label: Untertitel
+        widget: string
+        required: false
+      - name: image
+        label: Bild
+        widget: image
+        required: false
+  - name: chronik-gruppen
+    label: Chronik-Gruppen
+    files:
+      - name: geschichte
+        label: Geschichte-Gruppen
+        file: src/website/src/content/history-groups/geschichte.md
+        fields:
+          - name: groups
+            label: Gruppen
+            widget: list
+            fields:
+              - name: title
+                label: Titel
+                widget: string
+                required: true
+              - name: from
+                label: Von (Jahr)
+                widget: number
+                value_type: int
+              - name: message
+                label: Nachricht
+                widget: string
+                required: false
