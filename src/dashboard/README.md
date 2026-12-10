@@ -86,5 +86,5 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 | `UNSUPPORTED_BACKEND` | `config.yml` sendet ein anderes Backend als `github` |
 | `UNSUPPORTED_DOMAIN` | Der `site_id`-Hostname passt nicht auf `CmsAuth__AllowedOrigins` |
 | `MISCONFIGURED_CLIENT` | Eins der Settings `CmsAuth__GitHubAppId`, `CmsAuth__GitHubInstallationId` oder `CmsAuth__GitHubPrivateKey` fehlt |
-| `TOKEN_REQUEST_FAILED` | GitHub hat das Minten abgelehnt oder war nicht erreichbar (falsche App-/Installations-ID, ungültiger oder abgelaufener Private-Key, App deinstalliert) |
+| `CMS_TOKEN_MINT_FAILED` | GitHub hat das Minten abgelehnt oder war nicht erreichbar (falsche App-/Installations-ID, ungültiger oder abgelaufener Private-Key, App deinstalliert). Der Detail-Grund steht direkt in der Meldung, weil es hier keinen Log-Zugriff gibt |
 | 403 / `UNAUTHORIZED` | Keine EasyAuth-Sitzung oder Rolle nicht `admin`/`collaborator` |

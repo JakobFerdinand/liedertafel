@@ -128,12 +128,13 @@ public sealed class GitHubAppTokenProvider
 		}
 	}
 
-	/// <summary>RS256-JWT mit iss = App-ID, iat = jetzt − 60 s und exp = jetzt + 10 Minuten, signiert mit dem PEM-Privatschlüssel.</summary>
-	private static string CreateJwt(CmsAuthSettings settings)
+	/// <summary>RS256-JWT mit iss = App-ID, iat = jetzt − 60 s und exp = jetzt + 9 Minuten
+	/// (Spanne 600 s, GitHub-Doku-Obergrenze), signiert mit dem PEM-Privatschlüssel.</summary>
+	internal static string CreateJwt(CmsAuthSettings settings)
 	{
 		var now = DateTimeOffset.UtcNow;
 		var header = Encode(new { alg = "RS256", typ = "JWT" });
-		var payload = Encode(new { iss = settings.GitHubAppId, iat = now.AddSeconds(-60).ToUnixTimeSeconds(), exp = now.AddMinutes(10).ToUnixTimeSeconds() });
+		var payload = Encode(new { iss = settings.GitHubAppId, iat = now.AddSeconds(-60).ToUnixTimeSeconds(), exp = now.AddSeconds(540).ToUnixTimeSeconds() });
 		var input = $"{header}.{payload}";
 		byte[] signature;
 		try
@@ -146,8 +147,13 @@ public sealed class GitHubAppTokenProvider
 		{
 			throw new CmsAuthException("Der private Schlüssel der GitHub App ist kein gültiges PEM.", ex);
 		}
-		return $"{input}.{Encode(signature)}";
+		return $"{input}.{EncodeSignature(signature)}";
 	}
+
+	/// <summary>Base64url für die rohe Signatur. Wichtig: nicht über `Encode` laufen lassen —
+	/// System.Text.Json serialisiert ein `byte[]` als Base64-String, das wäre eine doppelte
+	/// Kodierung und GitHub könnte das JWT nicht dekodieren.</summary>
+	private static string EncodeSignature(byte[] signature) => Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 	private static string Encode(object value) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
