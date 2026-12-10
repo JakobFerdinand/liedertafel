@@ -206,10 +206,10 @@ public class CmsAuth(GitHubAppTokenProvider tokens, ILogger<CmsAuth> logger)
 		catch (Exception ex)
 		{
 			logger.LogError(ex, "CMS-Auth: Minten des GitHub Installation-Tokens ist fehlgeschlagen.");
-			// Die Ausnahmemeldung enthält keine Secrets (Statuscodes, Parse- und Netzfehler); sie
-			// steht deshalb auf der Fehlerseite, damit der Anmeldebildschirm ohne Log-Zugriff
-			// diagnostisch bleibt.
-			return ErrorPage(request, settings, "TOKEN_REQUEST_FAILED", $"Failed to request an access token. Please try again later. ({ex.Message})");
+			// Die Ausnahmemeldung enthält keine Secrets (Statuscodes, Parse- und Netzfehler). Der
+			// eigene Fehlercode ist Sveltia unbekannt und zeigt deshalb die Roh-Meldung statt einer
+			// allgemeinen Übersetzung — wichtig, weil es hier keinen Log-Zugriff gibt.
+			return ErrorPage(request, settings, "CMS_TOKEN_MINT_FAILED", $"Anfrage des Installation-Tokens fehlgeschlagen: {ex.Message}");
 		}
 		logger.LogInformation("CMS-Auth: Installation-Token für {User} ausgestellt.", userDetails ?? "unbekannt");
 		return SuccessPage(request, settings, token);
