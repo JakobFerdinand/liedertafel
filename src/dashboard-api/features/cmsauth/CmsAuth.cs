@@ -359,8 +359,15 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 	}
 
 	private const string Template = """
-		      <!doctype html><html><body><script>
+		      <!doctype html><html><body>
+		      <div id="cms-auth-status" style="font-family:system-ui,sans-serif;padding:16px;font-size:14px;color:#333">Anmeldung läuft…</div>
+		      <script>
 		        (() => {
+		          const note = (text) => {
+		            const status = document.getElementById('cms-auth-status');
+
+		            if (status) status.textContent = text;
+		          };
 		          const trustedPatterns = %TRUSTED_PATTERNS%;
 		          const hasToken = %HAS_TOKEN%;
 		          const handshake = %HANDSHAKE%;
@@ -376,6 +383,12 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		            }
 		          };
 
+		          if (!window.opener) {
+		            note('Fehler: Dieses Fenster hat keine Verbindung zum CMS-Fenster. Bitte schließen und die Anmeldung im CMS erneut starten.');
+
+		            return;
+		          }
+
 		          window.addEventListener('message', ({ data, origin }) => {
 		            if (data !== handshake) {
 		              return;
@@ -386,9 +399,12 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		            // Hinweis darauf, wer dieses Popup geöffnet hat. Ein Fehler trägt kein Geheimnis,
 		            // wird deshalb immer durchgereicht, damit der Anmeldebildschirm informativ bleibt.
 		            if (hasToken && trustedPatterns.length && !isTrusted(origin)) {
+		              note('Fehler: Die Herkunft des CMS-Fensters ist nicht erlaubt.');
+
 		              return;
 		            }
 
+		            note('Verbunden — Ergebnis wird an das CMS übergeben…');
 		            window.opener?.postMessage(message, origin);
 		          });
 		          window.opener?.postMessage(handshake, '*');
