@@ -406,6 +406,9 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 
 		            note('Verbunden — Ergebnis wird an das CMS übergeben…');
 		            window.opener?.postMessage(message, origin);
+		            // Sveltia schließt das Popup selbst; auf Mobilgeräten gelingt das nicht immer —
+		            // deshalb schließt sich das Fenster nach kurzer Wartezeit auch selbst.
+		            setTimeout(() => window.close(), 1500);
 		          });
 		          window.opener?.postMessage(handshake, '*');
 		        })();
