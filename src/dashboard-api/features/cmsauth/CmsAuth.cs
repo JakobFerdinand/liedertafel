@@ -359,8 +359,9 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 	}
 
 	private const string Template = """
-		      <!doctype html><html><body>
-		      <div id="cms-auth-status" style="font-family:system-ui,sans-serif;padding:16px;font-size:14px;color:#333">Anmeldung läuft…</div>
+		      <!doctype html><html><head><title>CMS-Anmeldung – Liedertafel</title></head><body>
+		      <!-- cms-auth build v7 (oauth + status + self-close) -->
+		      <div id="cms-auth-status" style="font-family:system-ui,sans-serif;padding:16px;font-size:16px;color:#111;background:#fff">Anmeldung läuft… (v7)</div>
 		      <script>
 		        (() => {
 		          const note = (text) => {
@@ -384,7 +385,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		          };
 
 		          if (!window.opener) {
-		            note('Fehler: Dieses Fenster hat keine Verbindung zum CMS-Fenster. Bitte schließen und die Anmeldung im CMS erneut starten.');
+		            note('Fehler (v7): Dieses Fenster hat keine Verbindung zum CMS-Fenster. Bitte schließen und die Anmeldung im CMS erneut starten.');
 
 		            return;
 		          }
