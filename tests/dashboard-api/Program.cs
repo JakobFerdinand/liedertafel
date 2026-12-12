@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Net;
+using System.Reflection;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -235,6 +236,11 @@ Environment.SetEnvironmentVariable("CmsAuth__GitHubClientSecret", "test-secret")
 Check(CmsAuthSettings.FromEnvironment().IsConfigured, "configured client id and secret make the endpoint usable");
 var cmsRedirect = await ReadHtml(cms.Run(WithPrincipal("cms-auth?provider=github&site_id=dashboard.liedertafel-mining.at", "admin"), default));
 Check(cmsRedirect.Status == HttpStatusCode.Found, "auth redirects to github for the authorize step");
+var cmsBuild = cmsRedirect.Response.Headers.GetValues("X-Cms-Auth-Build").Single();
+Check(cmsBuild == typeof(CmsAuth).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+	"auth redirect identifies the compiled API assembly in its build header");
+if (Environment.GetEnvironmentVariable("CMS_AUTH_EXPECTED_BUILD_SHA") is { Length: > 0 } expectedBuildSha)
+	Check(cmsBuild.EndsWith("+" + expectedBuildSha, StringComparison.Ordinal), "compiled API build header contains the expected commit SHA");
 var setCookie = cmsRedirect.Response.Headers.GetValues("Set-Cookie").Single();
 Check(setCookie.StartsWith("csrf-token=github_") && setCookie.Contains("HttpOnly") && setCookie.Contains("SameSite=Lax"), "auth sets an HttpOnly SameSite=Lax csrf cookie");
 var csrfToken = setCookie["csrf-token=github_".Length..].Split(';')[0];
@@ -247,6 +253,80 @@ var cmsNoCookie = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback?code=t
 Check(cmsNoCookie.Body.Contains("CSRF_DETECTED"), "callback without the csrf cookie is rejected");
 var cmsCallbackNoCode = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback", "admin"), default));
 Check(cmsCallbackNoCode.Body.Contains("AUTH_CODE_REQUEST_FAILED"), "callback without code or state asks to restart the sign-in");
+Check(cmsCallback.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild &&
+	cmsHtml.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild,
+	"callback and unsupported-provider pages identify the same build as the redirect");
+Check(cmsCallback.Body.Contains("<div id=\"cms-auth-status\"") && cmsCallback.Body.Contains("Anmeldung läuft") &&
+	cmsCallback.Body.IndexOf("<div", StringComparison.Ordinal) < cmsCallback.Body.IndexOf("<script>", StringComparison.Ordinal),
+	"callback error page contains visible status before any handshake script runs");
+
+// Erfolgreiche Endpunkt-Aufrufe; nur der externe Token-Tausch wird ersetzt.
+var tokenRequests = new List<Dictionary<string, string>>();
+var tokenReply = """{"access_token":"ghu_test_only","refresh_token":"ghr_test_only","token_type":"bearer"}""";
+var oauthCms = new CmsAuth(NullLogger<CmsAuth>.Instance, (parameters, ct) =>
+{
+	ct.ThrowIfCancellationRequested();
+	tokenRequests.Add(new Dictionary<string, string>(parameters));
+	return Task.FromResult(tokenReply);
+});
+var csrfPair = "csrf-token=github_" + csrfToken;
+var cookieCases = new (string Name, string[] Headers)[]
+{
+	("only CSRF cookie", [csrfPair]),
+	("EasyAuth cookie first", ["StaticWebAppsAuthCookie=test; " + csrfPair]),
+	("CSRF cookie first", [csrfPair + "; StaticWebAppsAuthCookie=test"]),
+	("CSRF cookie between other cookies", ["StaticWebAppsAuthCookie=test;  " + csrfPair + "; theme=dark;"]),
+	("separate Cookie header values", ["StaticWebAppsAuthCookie=test", csrfPair]),
+};
+foreach (var (name, headers) in cookieCases)
+{
+	var request = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "admin");
+	request.Headers.Add("Cookie", headers);
+	var before = tokenRequests.Count;
+	var callback = await ReadHtml(oauthCms.Run(request, default));
+	Check(callback.Status == HttpStatusCode.OK && callback.Body.Contains("authorization:github:success:") &&
+		callback.Body.Contains("ghu_test_only") && callback.Body.Contains("ghr_test_only") && tokenRequests.Count == before + 1,
+		"callback completes the token exchange with " + name);
+	Check(callback.Response.Headers.GetValues("Set-Cookie").Single().Contains("Max-Age=0") &&
+		callback.Response.Headers.GetValues("Cache-Control").Single() == "no-store" &&
+		callback.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild,
+		"successful callback clears CSRF cookie, forbids caching and identifies build with " + name);
+}
+Check(tokenRequests.All(parameters => parameters.Count == 3 && parameters["code"] == "test-code" &&
+	parameters["client_id"] == "Iv1_testclientid" && parameters["client_secret"] == "test-secret"),
+	"valid callbacks exchange the authorization code using the server-side client credentials");
+
+foreach (var (name, cookie, state) in new[]
+{
+	("mismatched state", csrfPair, "wrong"),
+	("lookalike cookie name", "not-" + csrfPair, csrfToken),
+	("duplicate CSRF cookies", csrfPair + "; " + csrfPair, csrfToken),
+	("empty CSRF cookie", "csrf-token=", csrfToken),
+	("malformed CSRF token", "csrf-token=github_short", "short"),
+	("wrong provider prefix", "csrf-token=gitlab_" + csrfToken, csrfToken),
+})
+{
+	var request = WithPrincipal("cms-auth/callback?code=test-code&state=" + state, "admin");
+	request.Headers.Add("Cookie", cookie);
+	var before = tokenRequests.Count;
+	var callback = await ReadHtml(oauthCms.Run(request, default));
+	Check(callback.Body.Contains("CSRF_DETECTED") && !callback.Body.Contains("ghu_test_only") && tokenRequests.Count == before,
+		"callback rejects " + name + " before any token exchange");
+}
+var unauthorizedCallback = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "anonymous");
+unauthorizedCallback.Headers.Add("Cookie", csrfPair);
+var requestsBeforeDeniedCallback = tokenRequests.Count;
+var deniedCallback = await ReadHtml(oauthCms.Run(unauthorizedCallback, default));
+Check(deniedCallback.Status == HttpStatusCode.Forbidden && deniedCallback.Body.Contains("UNAUTHORIZED") &&
+	tokenRequests.Count == requestsBeforeDeniedCallback, "valid CSRF cookie does not bypass callback role authorization");
+
+var authorizedCallback = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "collaborator");
+authorizedCallback.Headers.Add("Cookie", csrfPair);
+tokenReply = """{"error":"bad_verification_code"}""";
+var rejectedExchange = await ReadHtml(oauthCms.Run(authorizedCallback, default));
+Check(rejectedExchange.Body.Contains("CMS_TOKEN_MINT_FAILED") && rejectedExchange.Body.Contains("bad_verification_code"),
+	"GitHub code-exchange errors reach the callback handshake error page");
+
 // Refresh-POST: falsche Grant-Requests antworten mit invalid_request, fremde Origins mit 403.
 var cmsRefresh = await ReadHtml(cms.Run(WithRefreshBody("{}", origin: "https://dashboard.liedertafel-mining.at"), default));
 Check(cmsRefresh.Status == HttpStatusCode.BadRequest && cmsRefresh.Body.Contains("invalid_request"), "refresh without grant type and token answers invalid_request");
@@ -254,6 +334,27 @@ var cmsRefreshBad = await ReadHtml(cms.Run(WithRefreshBody("""{"grant_type":"pas
 Check(cmsRefreshBad.Status == HttpStatusCode.BadRequest, "refresh with an unsupported grant type answers invalid_request");
 var cmsRefreshForeign = await ReadHtml(cms.Run(WithRefreshBody("""{"grant_type":"refresh_token","refresh_token":"x"}""", origin: "https://evil.example.org"), default));
 Check(cmsRefreshForeign.Status == HttpStatusCode.Forbidden && cmsRefreshForeign.Body.Contains("unsupported_domain"), "refresh requests from origins outside the allowlist are rejected");
+tokenReply = """{"access_token":"ghu_rotated_test","refresh_token":"ghr_rotated_test","expires_in":28800}""";
+var refreshed = await Read(oauthCms.Run(WithRefreshBody("""{"grant_type":"refresh_token","refresh_token":"ghr_test_only"}""",
+	origin: "https://dashboard.liedertafel-mining.at"), default));
+Check(refreshed.Status == HttpStatusCode.OK && refreshed.Body.ValueKind == JsonValueKind.Object &&
+	refreshed.Body.GetProperty("access_token").GetString() == "ghu_rotated_test" &&
+	refreshed.Body.GetProperty("refresh_token").GetString() == "ghr_rotated_test" &&
+	refreshed.Body.GetProperty("expires_in").GetInt32() == 28800,
+	"refresh returns a JSON object with the rotated tokens, not a double-encoded JSON string");
+Check(tokenRequests[^1].Count == 4 && tokenRequests[^1]["grant_type"] == "refresh_token" &&
+	tokenRequests[^1]["refresh_token"] == "ghr_test_only" && tokenRequests[^1]["client_id"] == "Iv1_testclientid" &&
+	tokenRequests[^1]["client_secret"] == "test-secret", "refresh exchanges the supplied token using server-side client credentials");
+Check(refreshed.Response.Headers.GetValues("Access-Control-Allow-Origin").Single() == "https://dashboard.liedertafel-mining.at" &&
+	refreshed.Response.Headers.GetValues("Cache-Control").Single() == "no-store" &&
+	refreshed.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild,
+	"refresh preserves CORS, no-store and compiled build headers");
+tokenReply = """{"error":"bad_refresh_token","error_description":"Refresh token rejected"}""";
+var refreshRejected = await Read(oauthCms.Run(WithRefreshBody("""{"grant_type":"refresh_token","refresh_token":"expired-test-token"}""",
+	origin: "https://dashboard.liedertafel-mining.at"), default));
+Check(refreshRejected.Status == HttpStatusCode.OK && refreshRejected.Body.ValueKind == JsonValueKind.Object &&
+	refreshRejected.Body.GetProperty("error").GetString() == "bad_refresh_token",
+	"GitHub refresh errors remain JSON objects that Sveltia can read");
 Environment.SetEnvironmentVariable("CmsAuth__AllowedOrigins", null);
 Environment.SetEnvironmentVariable("CmsAuth__GitHubClientId", null);
 Environment.SetEnvironmentVariable("CmsAuth__GitHubClientSecret", null);
