@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -95,6 +96,13 @@ public static class GitHubOAuth
 /// Refresh-POST mit Origin-Prüfung.</summary>
 public class CmsAuth(ILogger<CmsAuth> logger)
 {
+	private static readonly string BuildVersion = typeof(CmsAuth).Assembly
+		.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+	private readonly Func<Dictionary<string, string>, CancellationToken, Task<string>> exchange = GitHubOAuth.ExchangeAsync;
+
+	internal CmsAuth(ILogger<CmsAuth> logger, Func<Dictionary<string, string>, CancellationToken, Task<string>> exchange)
+		: this(logger) => this.exchange = exchange;
+
 	[Function("cms-auth")]
 	public async Task<HttpResponseData> Run(
 		[HttpTrigger(AuthorizationLevel.Function, "get", "post", "options", Route = "cms-auth/{action?}")] HttpRequestData request,
@@ -102,7 +110,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 	{
 		// /api/cms-auth → Auth-Redirect bzw. Refresh; /api/cms-auth/callback → der GitHub-Redirect.
 		var action = request.Url.AbsolutePath.TrimEnd('/').Split('/').Last();
-		return request.Method switch
+		var response = request.Method switch
 		{
 			"GET" when action == "callback" => await CallbackAsync(request, cancellationToken),
 			"GET" => await AuthAsync(request),
@@ -110,6 +118,9 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 			"OPTIONS" => Preflight(request),
 			_ => MethodNotAllowed(request),
 		};
+		// Aus der ausgelieferten Assembly, nicht aus App-Settings: auch ohne HTML-Body prüfbar.
+		response.Headers.Add("X-Cms-Auth-Build", BuildVersion);
+		return response;
 	}
 
 	/// <summary>Erster Schritt: EasyAuth-Prüfung, dann Redirect zu GitHub mit CSRF-Cookie.</summary>
@@ -161,12 +172,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
 			return ErrorPage(request, settings, "AUTH_CODE_REQUEST_FAILED", "Der Autorisierungscode fehlt. Bitte den Anmeldevorgang erneut starten.");
 
-		var csrfCookie = request.Headers.TryGetValues("Cookie", out var cookieHeader)
-			? cookieHeader
-				.Select(cookie => cookie.StartsWith("csrf-token=github_", StringComparison.Ordinal) ? cookie[18..] : null)
-				.FirstOrDefault(value => value != null)?
-				.Split(';', ',')[0].Trim()
-			: null;
+		var csrfCookie = ReadCsrfToken(request);
 		if (string.IsNullOrEmpty(csrfCookie) || state != csrfCookie)
 			return ErrorPage(request, settings, "CSRF_DETECTED", "Möglicher CSRF-Angriff erkannt; der Anmeldevorgang wurde abgebrochen.");
 
@@ -183,7 +189,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		string exchange;
 		try
 		{
-			exchange = await GitHubOAuth.ExchangeAsync(new Dictionary<string, string>
+			exchange = await this.exchange(new Dictionary<string, string>
 			{
 				["code"] = code,
 				["client_id"] = settings.ClientId!,
@@ -252,7 +258,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		if (!settings.IsConfigured)
 			return JsonResponse(request, HttpStatusCode.InternalServerError, new { error = "misconfigured_client" }, corsHeaders);
 
-		var passthrough = await GitHubOAuth.ExchangeAsync(new Dictionary<string, string>
+		var passthrough = await exchange(new Dictionary<string, string>
 		{
 			["grant_type"] = "refresh_token",
 			["refresh_token"] = refreshToken!,
@@ -261,7 +267,22 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		}, cancellationToken);
 		// GitHub meldet ungültige Refresh-Tokens mit 200 und einer `error`-Eigenschaft, die das CMS
 		// verarbeitet; deshalb wird das Ergebnis unverändert durchgereicht.
-		return JsonResponse(request, HttpStatusCode.OK, passthrough, corsHeaders, raw: true);
+		return JsonTextResponse(request, HttpStatusCode.OK, passthrough, corsHeaders);
+	}
+
+	private static string? ReadCsrfToken(HttpRequestData request)
+	{
+		if (!request.Headers.TryGetValues("Cookie", out var headers)) return null;
+		// Ein Header enthält mehrere Cookies; EasyAuth darf vor dem CSRF-Cookie stehen.
+		var values = headers
+			.SelectMany(header => header.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			.Select(cookie => cookie.Split('=', 2))
+			.Where(parts => parts.Length == 2 && parts[0] == "csrf-token")
+			.Select(parts => parts[1]).ToArray();
+		// Gleichnamige Cookies mit unterschiedlichen Paths/Domains sind mehrdeutig.
+		if (values.Length != 1) return null;
+		var match = Regex.Match(values[0], @"\Agithub_([0-9a-f]{32})\z");
+		return match.Success ? match.Groups[1].Value : null;
 	}
 
 	/// <summary>CORS für den Token-Endpoint: Der Origin-Header ist von Nicht-Browser-Clients fälschbar, deshalb autorisiert das Refresh-Token selbst — die Allowlist stoppt nur fremde Websites.</summary>
@@ -328,13 +349,16 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 	private static HttpResponseData SuccessPage(HttpRequestData request, CmsAuthSettings settings, string token, string? refreshToken) =>
 		RenderHandshakePage(request, settings, "authorizing:github", $"authorization:github:success:{Serialize(new { provider = "github", token, refreshToken })}", hasToken: true);
 
-	private static HttpResponseData JsonResponse(HttpRequestData request, HttpStatusCode status, object body, Dictionary<string, string>? corsHeaders, bool raw = false)
+	private static HttpResponseData JsonResponse(HttpRequestData request, HttpStatusCode status, object body, Dictionary<string, string>? corsHeaders) =>
+		JsonTextResponse(request, status, JsonSerializer.Serialize(body, JsonOptions), corsHeaders);
+
+	private static HttpResponseData JsonTextResponse(HttpRequestData request, HttpStatusCode status, string json, Dictionary<string, string>? corsHeaders)
 	{
 		var response = request.CreateResponse(status);
 		response.Headers.Add("Content-Type", "application/json; charset=utf-8");
 		response.Headers.Add("Cache-Control", "no-store");
 		foreach (var (name, value) in corsHeaders ?? new Dictionary<string, string>()) response.Headers.Add(name, value);
-		response.WriteString(raw ? JsonSerializer.Serialize(body) : JsonSerializer.Serialize(body, JsonOptions));
+		response.WriteString(json);
 		return response;
 	}
 

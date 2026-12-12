@@ -8,6 +8,7 @@ on:
       - 'src/dashboard/**'
       - 'src/dashboard-api/**'
       - 'src/pageview-storage/**'
+      - 'tests/dashboard-api/**'
       - '.github/workflows/build-and-deploy-dashboard.yml'
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -17,6 +18,7 @@ on:
       - 'src/dashboard/**'
       - 'src/dashboard-api/**'
       - 'src/pageview-storage/**'
+      - 'tests/dashboard-api/**'
       - '.github/workflows/build-and-deploy-dashboard.yml'
 
 permissions:
@@ -56,8 +58,13 @@ jobs:
         run: pnpm run check
         working-directory: ./src/dashboard
 
+      - name: Check dashboard API
+        env:
+          CMS_AUTH_EXPECTED_BUILD_SHA: ${{ github.sha }}
+        run: dotnet run --project tests/dashboard-api -c Release -p:SourceRevisionId="$GITHUB_SHA"
+
       - name: Publish API
-        run: dotnet publish src/dashboard-api/dashboard-api.csproj -c Release -o api_output
+        run: dotnet publish src/dashboard-api/dashboard-api.csproj -c Release -o api_output -p:SourceRevisionId="$GITHUB_SHA"
 
       - name: Build
         run: pnpm run build

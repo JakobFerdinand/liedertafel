@@ -97,5 +97,56 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 | `MISCONFIGURED_CLIENT` | Eins der Settings `CmsAuth__GitHubClientId`, `CmsAuth__GitHubClientSecret` oder `CmsAuth__AllowedOrigins` fehlt |
 | `CSRF_DETECTED` | State und Cookie passten nicht zusammen (z. B. abgelaufenes Popup) — erneut anmelden |
 | `AUTH_CODE_REQUEST_FAILED` | Der Callback kam ohne Code/State an (Popup neu starten) |
-| `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung, weil es hier keinen Log-Zugriff gibt |
+| `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung |
 | 403 / `UNAUTHORIZED` | Keine EasyAuth-Sitzung oder Rolle nicht `admin`/`collaborator` |
+
+#### Leere Callback-Seite / API-Version prüfen
+
+`X-Cms-Auth-Build` enthält die einkompilierte Assembly-Version mit Commit-SHA
+(`1.0.0+<sha>`), auch auf dem 302-Redirect zu GitHub und auf Fehlerseiten. Der
+Workflow setzt dafür `SourceRevisionId` beim Build. Ein App-Setting wie
+`DeployMarker` oder ein statischer Frontend-Marker belegt keine API-Codeversion.
+
+Im angemeldeten Dashboard auf der Custom-Domain die DevTools öffnen. Im
+Network-Tab **Preserve log** einschalten und in der Console ausführen (erst nach
+Abschluss eines laufenden Anmeldeversuchs; die Fehlerseiten löschen das CSRF-Cookie):
+
+```js
+for (const path of [
+  '/api/cms-auth/callback?code=test&state=wrong',
+  '/api/cms-auth?provider=gitlab',
+]) {
+  const response = await fetch(path, {
+    credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+  });
+  const body = await response.text();
+  console.log({
+    path,
+    status: response.status,
+    type: response.type,
+    contentType: response.headers.get('Content-Type'),
+    build: response.headers.get('X-Cms-Auth-Build'),
+    bytes: new TextEncoder().encode(body).length,
+    visibleStatus: body.includes('id="cms-auth-status"'),
+    csrfError: body.includes('CSRF_DETECTED'),
+    unsupportedBackend: body.includes('UNSUPPORTED_BACKEND'),
+  });
+}
+```
+
+Beide Antworten müssen HTTP 200, `text/html`, einen nichtleeren Body und dieselbe
+Build-SHA liefern. Der Callback enthält `CSRF_DETECTED`, der zweite Aufruf
+`UNSUPPORTED_BACKEND`; beide enthalten statischen Statustext. Hier werden keine
+GitHub-Tokens angefordert. Mehrfach wiederholen, um wechselnde Instanzen zu erkennen.
+
+`type: "opaqueredirect"` mit Status 0 bedeutet bei `redirect: 'manual'`, dass der
+Browser einen Redirect verbirgt: im Network-Tab die Redirect-Kette prüfen. Eine
+Umleitung zu `/.auth/login/github` betrifft die EasyAuth-Sitzung, nicht den
+OAuth-Code-Tausch. Ein fehlender Build-Header allein beweist keinen alten Host:
+auch vorgeschaltete Antworten oder Fehler vor der Rückgabe kommen infrage.
+
+Erst nach diesen Prüfungen den echten Popup-Flow untersuchen (`window.opener`,
+Login-/Consent-Redirects, Console). Tokens, Cookies, OAuth-Codes und unbereinigte
+HAR-Dateien nicht in Issues kopieren. Für managed Functions können API-Requests
+und Fehler über [Application Insights](https://learn.microsoft.com/en-us/azure/static-web-apps/monitor)
+untersucht werden.
