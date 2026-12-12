@@ -17,6 +17,8 @@ const frontendBuild = process.env.GITHUB_SHA ?? "local";
 			<button id="diagnostics-start" type="button" disabled>Diagnose starten</button>
 			<button id="diagnostics-copy" type="button" disabled>Bericht kopieren</button>
 		</div>
+		<p>Nach der Messung: <a href="/api/cms-auth/callback?code=test&state=wrong" target="_blank" rel="noreferrer">Callback im Browser testen</a>.
+			Erwartet: sichtbarer Fehlertext nach der Weiterleitung.</p>
 		<p>Der Bericht enthält Status, Antwortgröße und Build-Versionen, keine Tokens, Cookies oder Profildaten.</p>
 		<pre class="card" id="diagnostics-report" tabindex="0" aria-label="Diagnosebericht">Noch keine Messung.</pre>
 	</section>
@@ -32,7 +34,7 @@ const frontendBuild = process.env.GITHUB_SHA ?? "local";
 	const output = document.querySelector<HTMLElement>("#diagnostics-report")!;
 	const frontendBuild = section.dataset.build ?? "local";
 
-	status.textContent = "Bereit. Die Diagnose dauert höchstens etwa eine Minute.";
+	status.textContent = "Bereit. Pro Prüfung gilt ein Zeitlimit von 15 Sekunden.";
 	start.disabled = false;
 	start.addEventListener("click", async () => {
 		start.disabled = true;

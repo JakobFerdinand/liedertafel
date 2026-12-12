@@ -247,11 +247,11 @@ var csrfToken = setCookie["csrf-token=github_".Length..].Split(';')[0];
 Check(csrfToken.Length == 32 && Regex.IsMatch(csrfToken, "^[0-9a-f]+$"), "the csrf token is a 32-character hex string");
 var location = cmsRedirect.Response.Headers.GetValues("Location").Single();
 Check(location.StartsWith("https://github.com/login/oauth/authorize?") && location.Contains("client_id=Iv1_testclientid") && location.EndsWith("state=" + csrfToken), "auth redirects with the client id and the state matching the csrf cookie");
-var cmsCallback = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback?code=test-code&state=wrong", "admin"), default));
+var cmsCallback = await ReadHtml(cms.Run(WithPrincipal("cms-auth/complete?oauth_code=test-code&state=wrong", "admin"), default));
 Check(cmsCallback.Body.Contains("CSRF_DETECTED"), "callback rejects a state that does not match the csrf cookie");
-var cmsNoCookie = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "admin"), default));
+var cmsNoCookie = await ReadHtml(cms.Run(WithPrincipal("cms-auth/complete?oauth_code=test-code&state=" + csrfToken, "admin"), default));
 Check(cmsNoCookie.Body.Contains("CSRF_DETECTED"), "callback without the csrf cookie is rejected");
-var cmsCallbackNoCode = await ReadHtml(cms.Run(WithPrincipal("cms-auth/callback", "admin"), default));
+var cmsCallbackNoCode = await ReadHtml(cms.Run(WithPrincipal("cms-auth/complete", "admin"), default));
 Check(cmsCallbackNoCode.Body.Contains("AUTH_CODE_REQUEST_FAILED"), "callback without code or state asks to restart the sign-in");
 Check(cmsCallback.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild &&
 	cmsHtml.Response.Headers.GetValues("X-Cms-Auth-Build").Single() == cmsBuild,
@@ -270,6 +270,11 @@ var oauthCms = new CmsAuth(NullLogger<CmsAuth>.Instance, (parameters, ct) =>
 	return Task.FromResult(tokenReply);
 });
 var csrfPair = "csrf-token=github_" + csrfToken;
+var reservedCode = WithPrincipal("cms-auth/complete?code=test-code&state=" + csrfToken, "admin");
+reservedCode.Headers.Add("Cookie", csrfPair);
+var reservedCodeResponse = await ReadHtml(oauthCms.Run(reservedCode, default));
+Check(reservedCodeResponse.Body.Contains("AUTH_CODE_REQUEST_FAILED") && tokenRequests.Count == 0,
+	"completion requires oauth_code rather than the reserved Functions code parameter");
 var cookieCases = new (string Name, string[] Headers)[]
 {
 	("only CSRF cookie", [csrfPair]),
@@ -280,7 +285,7 @@ var cookieCases = new (string Name, string[] Headers)[]
 };
 foreach (var (name, headers) in cookieCases)
 {
-	var request = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "admin");
+	var request = WithPrincipal("cms-auth/complete?oauth_code=test-code&state=" + csrfToken, "admin");
 	request.Headers.Add("Cookie", headers);
 	var before = tokenRequests.Count;
 	var callback = await ReadHtml(oauthCms.Run(request, default));
@@ -306,21 +311,21 @@ foreach (var (name, cookie, state) in new[]
 	("wrong provider prefix", "csrf-token=gitlab_" + csrfToken, csrfToken),
 })
 {
-	var request = WithPrincipal("cms-auth/callback?code=test-code&state=" + state, "admin");
+	var request = WithPrincipal("cms-auth/complete?oauth_code=test-code&state=" + state, "admin");
 	request.Headers.Add("Cookie", cookie);
 	var before = tokenRequests.Count;
 	var callback = await ReadHtml(oauthCms.Run(request, default));
 	Check(callback.Body.Contains("CSRF_DETECTED") && !callback.Body.Contains("ghu_test_only") && tokenRequests.Count == before,
 		"callback rejects " + name + " before any token exchange");
 }
-var unauthorizedCallback = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "anonymous");
+var unauthorizedCallback = WithPrincipal("cms-auth/complete?oauth_code=test-code&state=" + csrfToken, "anonymous");
 unauthorizedCallback.Headers.Add("Cookie", csrfPair);
 var requestsBeforeDeniedCallback = tokenRequests.Count;
 var deniedCallback = await ReadHtml(oauthCms.Run(unauthorizedCallback, default));
 Check(deniedCallback.Status == HttpStatusCode.Forbidden && deniedCallback.Body.Contains("UNAUTHORIZED") &&
 	tokenRequests.Count == requestsBeforeDeniedCallback, "valid CSRF cookie does not bypass callback role authorization");
 
-var authorizedCallback = WithPrincipal("cms-auth/callback?code=test-code&state=" + csrfToken, "collaborator");
+var authorizedCallback = WithPrincipal("cms-auth/complete?oauth_code=test-code&state=" + csrfToken, "collaborator");
 authorizedCallback.Headers.Add("Cookie", csrfPair);
 tokenReply = """{"error":"bad_verification_code"}""";
 var rejectedExchange = await ReadHtml(oauthCms.Run(authorizedCallback, default));

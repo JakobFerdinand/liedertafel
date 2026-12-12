@@ -38,6 +38,7 @@ source-folder inventory (Drive, #98) runbook lives at
 - Dashboard check (Astro and Svelte): `cd src/dashboard && pnpm run check`
 - Dashboard build: `cd src/dashboard && pnpm run build`
 - Dashboard frontend loader and CMS diagnostics tests (pure, no browser; Node's built-in runner with type stripping, Node 24): from `src/dashboard`, `pnpm run test:unit`. Single test: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-diagnostics.test.ts`.
+- CMS callback forwarding tests: from `src/dashboard`, `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-callback.test.ts`. The static `/api/cms-auth/callback` rewrite forwards GitHub's `code` as `oauth_code` to `/api/cms-auth/complete`, avoiding the SWA reserved query parameter.
 - Dashboard API regression checks (dependency-free console harness): `dotnet run --project tests/dashboard-api`
 - Add `-- --azurite` to also verify real Table Storage queries against local Azurite.
 - API fixture export for browser smoke checks: append `-- --fixtures /tmp/liedertafel-insights-validation` (see `tests/dashboard-api/README.md`).

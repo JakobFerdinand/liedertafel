@@ -108,11 +108,12 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 		[HttpTrigger(AuthorizationLevel.Function, "get", "post", "options", Route = "cms-auth/{action?}")] HttpRequestData request,
 		CancellationToken cancellationToken)
 	{
-		// /api/cms-auth → Auth-Redirect bzw. Refresh; /api/cms-auth/callback → der GitHub-Redirect.
+		// Der GitHub-Callback wird statisch auf /complete mit oauth_code weitergeleitet:
+		// SWA reserviert den Query-Parameter code für seinen Functions-Proxy (#260).
 		var action = request.Url.AbsolutePath.TrimEnd('/').Split('/').Last();
 		var response = request.Method switch
 		{
-			"GET" when action == "callback" => await CallbackAsync(request, cancellationToken),
+			"GET" when action is "complete" or "callback" => await CallbackAsync(request, cancellationToken),
 			"GET" => await AuthAsync(request),
 			"POST" => await RefreshAsync(request, cancellationToken),
 			"OPTIONS" => Preflight(request),
@@ -167,7 +168,7 @@ public class CmsAuth(ILogger<CmsAuth> logger)
 	private async Task<HttpResponseData> CallbackAsync(HttpRequestData request, CancellationToken cancellationToken)
 	{
 		var settings = CmsAuthSettings.FromEnvironment();
-		var code = request.Query["code"];
+		var code = request.Query["oauth_code"];
 		var state = request.Query["state"];
 		if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
 			return ErrorPage(request, settings, "AUTH_CODE_REQUEST_FAILED", "Der Autorisierungscode fehlt. Bitte den Anmeldevorgang erneut starten.");

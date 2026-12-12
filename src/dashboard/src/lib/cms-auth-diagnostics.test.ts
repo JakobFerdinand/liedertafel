@@ -103,3 +103,14 @@ test("network failures and timeouts are reported without exception details", asy
 	}), 5);
 	assert.equal(timeout.result, "Zeitlimit überschritten.");
 });
+
+test("callback entry is checked as static HTML, separately from the token exchange API", async () => {
+	const bridge = cmsAuthProbes.find((probe) => probe.kind === "bridge")!;
+	const result = await runCmsAuthProbe(bridge, sha, respond('<main id="cms-callback-bridge">Anmeldung wird fortgesetzt…</main>', 200, { "Content-Type": "text/html" }));
+	assert.equal(result.callbackBridge, true);
+	assert.equal(result.build, null);
+	assert.match(result.result, /Statischer Callback empfangen/);
+	const wrong = await runCmsAuthProbe(bridge, sha, respond('<div id="cms-auth-status">UNSUPPORTED_BACKEND</div>', 200, { "Content-Type": "text/html" }));
+	assert.equal(wrong.callbackBridge, false);
+	assert.match(wrong.result, /Rewrite-Regel prüfen/);
+});

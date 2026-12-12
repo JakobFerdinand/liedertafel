@@ -1,8 +1,10 @@
 export const cmsAuthProbes = [
 	{ name: "Sitzung", path: "/.auth/me", kind: "session" },
-	{ name: "Callback", path: "/api/cms-auth/callback?code=test&state=wrong", kind: "callback" },
+	{ name: "Callback-API", path: "/api/cms-auth/complete?oauth_code=test&state=wrong", kind: "callback" },
 	{ name: "HTML-Gegenprobe", path: "/api/cms-auth?provider=gitlab", kind: "html" },
 	{ name: "JSON-Gegenprobe", path: "/api/pageviews/stats?start=invalid&end=invalid", kind: "json" },
+	{ name: "Statischer Callback-Eingang", path: "/api/cms-auth/callback?code=test&state=wrong", kind: "bridge" },
+	{ name: "HTML-Gegenprobe mit reserviertem code", path: "/api/cms-auth?provider=gitlab&code=test", kind: "html" },
 ] as const;
 
 type Probe = (typeof cmsAuthProbes)[number];
@@ -20,6 +22,7 @@ type ProbeResult = {
 	cmsRole?: boolean;
 	visibleStatus?: boolean;
 	expectedError?: boolean;
+	callbackBridge?: boolean;
 };
 
 function parseJson(body: string): unknown {
@@ -65,6 +68,11 @@ export async function runCmsAuthProbe(
 			result.result = "Server- oder Gatewayfehler.";
 		} else if (result.bytes === 0) {
 			result.result = "Leere HTTP-Antwort.";
+		} else if (probe.kind === "bridge") {
+			result.callbackBridge = body.includes('id="cms-callback-bridge"');
+			result.result = response.status === 200 && result.contentType?.includes("text/html") && result.callbackBridge
+				? "Statischer Callback empfangen. Browser-Weiterleitung separat testen."
+				: "Statischer Callback fehlt. Rewrite-Regel prüfen.";
 		} else if (probe.kind === "session") {
 			const data = parseJson(body);
 			if (response.status === 200 && isObject(data) && data.clientPrincipal === null) {

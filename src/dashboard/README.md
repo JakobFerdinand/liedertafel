@@ -22,8 +22,11 @@ Sign-in is relayed by the `/api/cms-auth` endpoint of `src/dashboard-api`
 (`src/dashboard-api/features/cmsauth/CmsAuth.cs`). It requires the existing
 EasyAuth session (roles `admin`/`collaborator`) and runs the OAuth user flow of
 the GitHub App (same as the reference worker `sveltia-cms-auth`): redirect to
-GitHub with a CSRF cookie, the callback exchanges the code against the client
-secret, and the user access token plus refresh token reach the Sveltia popup
+GitHub with a CSRF cookie. The configured `/api/cms-auth/callback` URL serves a
+static forwarding page through an exact SWA rewrite. It renames GitHub's `code`
+query parameter to `oauth_code` and replaces the popup location with
+`/api/cms-auth/complete`, which exchanges the code against the client secret.
+The user access token plus refresh token reach the Sveltia popup
 via `postMessage`. Sveltia's sign-in reads the user profile (`GET /user`), which
 installation tokens cannot serve — that is why the relay issues a user access
 token. Editors see GitHub's own authorization page once; afterwards Sveltia
@@ -102,13 +105,31 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 
 #### Leere Callback-Seite / API-Version prüfen
 
+Azure SWA has a [reported conflict with the query parameter `code`](https://github.com/Azure/static-web-apps/issues/165):
+an API request can fail with an empty HTTP 500 before the Function runs.
+The static callback rewrite and the `oauth_code` completion route avoid that
+parameter in API requests. The rewrite must precede `/api/*`; both paths require
+the existing `admin`/`collaborator` role. The forwarding page keeps the same popup
+for Sveltia's `window.opener` handshake, sends only code/state to a fixed
+same-origin target and rejects duplicate parameters. CSRF validation and the
+GitHub token exchange still happen in the API.
+
 Auf dem Handy `/cms-auth-diagnostics/` auf **derselben Domain wie der Fehler**
 öffnen (auch in der PR-Vorschau verfügbar), laufende CMS-Anmeldefenster schließen
 und **Diagnose starten** drücken. Die Seite prüft die EasyAuth-Sitzung, den
-Callback mit ungültigem State, eine zweite HTML-Fehlerantwort und eine
-JSON-Gegenprobe mit ungültigem Datumsbereich. Die JSON-Probe erwartet HTTP 400
+API-Callback mit `oauth_code` und ungültigem State, eine zweite HTML-Fehlerantwort,
+eine JSON-Gegenprobe mit ungültigem Datumsbereich, den statischen Callback-Eingang
+und die HTML-Gegenprobe mit zusätzlichem `code=test`. Die JSON-Probe erwartet HTTP 400
 und führt keine Storage-Abfrage aus. Den Bericht über **Bericht kopieren** teilen.
 Er enthält keine Antwort-Bodies, Profildaten, Cookies oder Tokens.
+
+Wenn dieselbe HTML-Gegenprobe ohne `code` funktioniert und mit `code` einen
+leeren 500 liefert, ist der Fehler an diesen Parameter gebunden. Die reparierte
+Callback-API muss HTTP 200 mit `CSRF_DETECTED` liefern; der statische Eingang
+muss HTTP 200 mit `callbackBridge: true` liefern. Er enthält keinen API-Build-Header.
+`fetch` führt die Weiterleitung nicht aus: zusätzlich **Callback im Browser
+testen** öffnen. Nach der Weiterleitung auf `/api/cms-auth/complete?oauth_code=…`
+muss sichtbarer Fehlertext erscheinen. Erst danach den echten CMS-Popup-Flow testen.
 
 Der statische Frontend-Build wird mit dem API-Build verglichen. In PR-Builds ist
 dies die von GitHub gebaute Merge-SHA. `buildMatchesFrontend: null` bedeutet,
@@ -127,7 +148,7 @@ Abschluss eines laufenden Anmeldeversuchs; die Fehlerseiten löschen das CSRF-Co
 
 ```js
 for (const path of [
-  '/api/cms-auth/callback?code=test&state=wrong',
+  '/api/cms-auth/complete?oauth_code=test&state=wrong',
   '/api/cms-auth?provider=gitlab',
 ]) {
   const response = await fetch(path, {
