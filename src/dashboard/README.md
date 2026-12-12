@@ -102,6 +102,20 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 
 #### Leere Callback-Seite / API-Version prüfen
 
+Auf dem Handy `/cms-auth-diagnostics/` auf **derselben Domain wie der Fehler**
+öffnen (auch in der PR-Vorschau verfügbar), laufende CMS-Anmeldefenster schließen
+und **Diagnose starten** drücken. Die Seite prüft die EasyAuth-Sitzung, den
+Callback mit ungültigem State, eine zweite HTML-Fehlerantwort und eine
+JSON-Gegenprobe mit ungültigem Datumsbereich. Die JSON-Probe erwartet HTTP 400
+und führt keine Storage-Abfrage aus. Den Bericht über **Bericht kopieren** teilen.
+Er enthält keine Antwort-Bodies, Profildaten, Cookies oder Tokens.
+
+Der statische Frontend-Build wird mit dem API-Build verglichen. In PR-Builds ist
+dies die von GitHub gebaute Merge-SHA. `buildMatchesFrontend: null` bedeutet,
+dass kein Vergleich möglich war; `false` zeigt unterschiedliche Versionen.
+Die statische Überschrift bleibt auch bei einem JavaScript-Fehler sichtbar;
+„Diagnose-Script noch nicht gestartet“ grenzt einen Lade-/Scriptfehler ein.
+
 `X-Cms-Auth-Build` enthält die einkompilierte Assembly-Version mit Commit-SHA
 (`1.0.0+<sha>`), auch auf dem 302-Redirect zu GitHub und auf Fehlerseiten. Der
 Workflow setzt dafür `SourceRevisionId` beim Build. Ein App-Setting wie

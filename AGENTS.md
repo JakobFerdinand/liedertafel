@@ -37,7 +37,7 @@ source-folder inventory (Drive, #98) runbook lives at
 - Dashboard dev server: `cd src/dashboard && pnpm run dev`
 - Dashboard check (Astro and Svelte): `cd src/dashboard && pnpm run check`
 - Dashboard build: `cd src/dashboard && pnpm run build`
-- Dashboard frontend loader tests (pure, no browser; Node's built-in runner with type stripping, Node 24): from `src/dashboard`, `pnpm run test:unit`. Single test: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/loader.test.ts`.
+- Dashboard frontend loader and CMS diagnostics tests (pure, no browser; Node's built-in runner with type stripping, Node 24): from `src/dashboard`, `pnpm run test:unit`. Single test: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-diagnostics.test.ts`.
 - Dashboard API regression checks (dependency-free console harness): `dotnet run --project tests/dashboard-api`
 - Add `-- --azurite` to also verify real Table Storage queries against local Azurite.
 - API fixture export for browser smoke checks: append `-- --fixtures /tmp/liedertafel-insights-validation` (see `tests/dashboard-api/README.md`).
