@@ -10,9 +10,13 @@ pnpm install
 pnpm run dev
 ```
 
-## Chronik-CMS (`/static-admin/`)
+## Chronik-CMS (`/cms/`)
 
-`public/static-admin/` serves the Sveltia CMS (Git-based) under `/static-admin/`.
+`public/cms/` serves the Sveltia CMS (Git-based) under `/cms/`.
+`/cms` and the former `/static-admin/` address redirect to `/cms/`. The dashboard
+home page and navigation link directly to the CMS. All routes retain the existing
+`admin`/`collaborator` access restriction.
+
 Chronik editors (non-technical) use it to edit the website's Geschichte entries
 (`src/website/src/content/history`) directly in the browser. On save, Sveltia
 commits to `main` of `JakobFerdinand/liedertafel`, and the website rebuilds
@@ -33,7 +37,7 @@ token. Editors see GitHub's own authorization page once; afterwards Sveltia
 renews the token automatically via the relay's refresh endpoint. Commits are
 attributed to the editor's GitHub account.
 
-The Sveltia bundle is vendored: `public/static-admin/sveltia-cms.js` is the
+The Sveltia bundle is vendored: `public/cms/sveltia-cms.js` is the
 minified build of `@sveltia/cms@5.7.0` from unpkg (source and license:
 https://github.com/sveltia/sveltia-cms). When updating, replace the file and
 record the new version in the comment above the `<script>` tag in
@@ -41,7 +45,9 @@ record the new version in the comment above the `<script>` tag in
 (including the optional `image` frontmatter field — Sveltia drops
 unconfigured frontmatter fields on save); the global `media_folder` is
 deliberately repo-relative (`src/website/src/content/history/img`), with the
-collection overriding it to `img`.
+collection overriding it to `img`. The `body` Markdown field edits the content
+below the frontmatter, including inline images. The entry list shows the stored
+date before the title, preserving partial dates such as `1938` or `1986-05`.
 
 ### Einmalig-Setup (GitHub und Azure, vom Techniker)
 
@@ -77,11 +83,13 @@ des GitHub Secrets werden durch einen erneuten Workflow-Lauf übernommen.
 
 ### Redakteur-Workflow
 
-1. Im Dashboard anmelden (EasyAuth) und `/static-admin/` öffnen.
+1. Im Dashboard anmelden (EasyAuth) und **Chronik im CMS bearbeiten** oder den
+   Navigationslink **CMS** öffnen (`/cms/`).
 2. Bei *Sign in* öffnet das Popup die GitHub-Autorisierungsseite — einmalig
    „Authorize" klicken (danach merkt sich GitHub das); das Popup schließt sich
    selbst und die Chronik erscheint.
-3. Chronik-Eintrag bearbeiten und speichern — der Commit landet direkt auf
+3. Chronik-Eintrag öffnen, Metadaten und den Text im Feld **Inhalt** bearbeiten
+   und speichern — der Commit landet direkt auf
    `main`, die Website baut automatisch neu (~2 min), Commits unter der
    GitHub-Identität des Redakteurs.
 4. Bilder landen in `src/content/history/img` und werden im Eintrag als
