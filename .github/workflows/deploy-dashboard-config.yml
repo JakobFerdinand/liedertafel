@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Validate required GitHub configuration
         env:
-          CMS_GITHUB_CLIENT_ID: ${{ vars.CMS_GITHUB_CLIENT_ID }}
+          CMS_GITHUB_CLIENT_ID: ${{ secrets.CMS_GITHUB_CLIENT_ID || vars.CMS_GITHUB_CLIENT_ID }}
           CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
         run: python3 .github/scripts/deploy-dashboard-config.py --check-inputs
       - uses: azure/login@v3
@@ -68,6 +68,6 @@ jobs:
           az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
       - name: Preserve, deploy and verify production settings
         env:
-          CMS_GITHUB_CLIENT_ID: ${{ vars.CMS_GITHUB_CLIENT_ID }}
+          CMS_GITHUB_CLIENT_ID: ${{ secrets.CMS_GITHUB_CLIENT_ID || vars.CMS_GITHUB_CLIENT_ID }}
           CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
         run: python3 .github/scripts/deploy-dashboard-config.py

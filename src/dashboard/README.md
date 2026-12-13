@@ -56,7 +56,7 @@ collection overriding it to `img`.
 
    | GitHub-Einstellung | Wert |
    | --- | --- |
-   | Variable `CMS_GITHUB_CLIENT_ID` | Client-ID der GitHub App, nicht die numerische App-ID |
+   | Secret oder Variable `CMS_GITHUB_CLIENT_ID` | Client-ID der GitHub App, nicht die numerische App-ID; ein Secret hat Vorrang |
    | Secret `CMS_GITHUB_CLIENT_SECRET` | Der generierte OAuth Client Secret |
 
    Eine **PEM-Datei ist der private Schlüssel der App und kein Client Secret**.

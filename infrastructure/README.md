@@ -20,7 +20,7 @@ concurrency group to prevent competing app-settings writes.
 
    | Type | Name | Value |
    | --- | --- | --- |
-   | Variable | `CMS_GITHUB_CLIENT_ID` | GitHub App **Client ID**, not numeric App ID |
+   | Secret or variable | `CMS_GITHUB_CLIENT_ID` | GitHub App **Client ID**, not numeric App ID; a secret takes precedence |
    | Secret | `CMS_GITHUB_CLIENT_SECRET` | OAuth **Client secret** from the same GitHub App |
 
    Generate the client secret under the GitHub App's settings. A downloaded
@@ -56,7 +56,8 @@ The callback URL on the GitHub App remains
 ## Settings ownership and rotation
 
 Allowed production origins are versioned in `dashboard-cms.bicep`. Only the
-client secret lives in GitHub Secrets; the client ID is an environment variable.
+client secret must live in GitHub Secrets; the client ID can be an environment
+secret or variable (the secret takes precedence when both exist).
 Neither value is embedded in the frontend build.
 
 The helper reads a complete snapshot of existing Azure app settings and passes
