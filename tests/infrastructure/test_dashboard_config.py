@@ -94,6 +94,7 @@ class DeploymentTests(unittest.TestCase):
         ), patch("sys.argv", ["deploy"] + (["--check-inputs"] if check_inputs else [])), contextlib.redirect_stdout(output):
             code = config.main()
         log = output.getvalue()
+        self.last_log = log
         for value in [SECRET, *BEFORE.values()]:
             self.assertNotIn(value, log)
         for path in stub.parameter_files:
@@ -162,6 +163,22 @@ class DeploymentTests(unittest.TestCase):
                 stub = AzureStub()
                 stub.failed_command = command
                 self.assertEqual(self.run_deploy(stub), 1)
+
+    def test_refused_preview_reports_only_known_change_type_and_target_category(self):
+        cases = [
+            ("Create", SETTING_ID, "Create on dashboard app settings"),
+            ("Modify", SITE_ID + "/" + SECRET, "Modify on another resource"),
+            (SECRET, SETTING_ID, "Unknown on dashboard app settings"),
+            ([SECRET], SETTING_ID, "Unknown on dashboard app settings"),
+        ]
+        for kind, resource_id, message in cases:
+            with self.subTest(message=message):
+                stub = AzureStub()
+                stub.preview["changes"] = [{"changeType": kind, "resourceId": resource_id,
+                                             "after": {"properties": {"secret": SECRET}}}]
+                self.assertEqual(self.run_deploy(stub), 1)
+                self.assertFalse(stub.deployed)
+                self.assertIn(message, self.last_log)
 
     def test_no_changes_and_unrelated_ignored_resources_are_safe(self):
         stub = AzureStub()

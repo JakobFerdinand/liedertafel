@@ -82,11 +82,18 @@ def check_preview(result, resource_id):
     for change in changes:
         if not isinstance(change, dict) or not isinstance(change.get("resourceId"), str):
             raise DeploymentError("CMS what-if returned an invalid change; refusing to deploy.")
-        kind = change.get("changeType")
+        raw_kind = change.get("changeType")
+        # Never echo arbitrary Azure values: a malformed response may contain secrets.
+        kinds = {"Create", "Modify", "Delete", "Replace", "Deploy", "Unsupported", "Ignore", "NoChange"}
+        kind = raw_kind if isinstance(raw_kind, str) and raw_kind in kinds else "Unknown"
         if kind in {"Ignore", "NoChange"}:
             continue
-        if kind != "Modify" or str(change.get("resourceId", "")).lower() != resource_id.lower():
-            raise DeploymentError("CMS what-if must only modify the existing dashboard app settings.")
+        is_target = change["resourceId"].lower() == resource_id.lower()
+        if kind != "Modify" or not is_target:
+            target = "dashboard app settings" if is_target else "another resource"
+            raise DeploymentError(
+                f"CMS what-if refused {kind} on {target}; only Modify on dashboard app settings is allowed."
+            )
 
 
 def deploy(client_id, secret):
