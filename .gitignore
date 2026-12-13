@@ -14,6 +14,9 @@ src/website-api/local.settings.json
 # generated types
 .astro/
 
+# Python deployment checks
+__pycache__/
+
 # dependencies
 node_modules/
 

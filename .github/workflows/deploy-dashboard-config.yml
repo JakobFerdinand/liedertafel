@@ -1,0 +1,73 @@
+name: Deploy Dashboard Configuration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infrastructure/dashboard-cms.bicep'
+      - 'infrastructure/bicepconfig.json'
+      - '.github/scripts/deploy-dashboard-config.py'
+      - '.github/workflows/deploy-dashboard-config.yml'
+      - 'tests/infrastructure/**'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'infrastructure/dashboard-cms.bicep'
+      - 'infrastructure/bicepconfig.json'
+      - '.github/scripts/deploy-dashboard-config.py'
+      - '.github/workflows/deploy-dashboard-config.yml'
+      - 'tests/infrastructure/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Validate dashboard configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test deployment without credentials
+        run: python3 -m unittest discover -s tests/infrastructure -v
+      - name: Compile Bicep
+        run: |
+          az bicep install
+          az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
+
+  deploy:
+    name: Deploy production CMS settings
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dashboard-prod
+    permissions:
+      contents: read
+      id-token: write
+    # Shared with infra-deploy.yml, which updates StorageConnection.
+    concurrency:
+      group: liedertafel-static-sites-settings
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate required GitHub configuration
+        env:
+          CMS_GITHUB_CLIENT_ID: ${{ vars.CMS_GITHUB_CLIENT_ID }}
+          CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
+        run: python3 .github/scripts/deploy-dashboard-config.py --check-inputs
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Compile Bicep
+        run: |
+          az bicep install
+          az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
+      - name: Preserve, deploy and verify production settings
+        env:
+          CMS_GITHUB_CLIENT_ID: ${{ vars.CMS_GITHUB_CLIENT_ID }}
+          CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
+        run: python3 .github/scripts/deploy-dashboard-config.py

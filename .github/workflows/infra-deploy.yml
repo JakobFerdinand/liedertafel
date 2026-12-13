@@ -95,6 +95,10 @@ jobs:
     name: Deploy infrastructure
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Serialize StorageConnection updates with the CMS settings snapshot/apply.
+    concurrency:
+      group: liedertafel-static-sites-settings
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
