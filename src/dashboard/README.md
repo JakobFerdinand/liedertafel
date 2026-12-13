@@ -43,7 +43,7 @@ unconfigured frontmatter fields on save); the global `media_folder` is
 deliberately repo-relative (`src/website/src/content/history/img`), with the
 collection overriding it to `img`.
 
-### Einmalig-Setup (Portal, vom Techniker)
+### Einmalig-Setup (GitHub und Azure, vom Techniker)
 
 1. **GitHub App anlegen** — Permission: *Contents* Read/Write (der Simple-Modus
    committet direkt auf `main`; Pull-requests wird erst für den Editorial
@@ -51,20 +51,29 @@ collection overriding it to `img`.
 2. **GitHub App konfigurieren** (Einstellungsseite der App):
    - *Callback URL*: `https://dashboard.liedertafel-mining.at/api/cms-auth/callback`
    - *Client secret* generieren („Generate a new client secret")
-3. **App-Settings der Dashboard-SWA** (`liedertafel-dashboard`) im Portal
-   hinterlegen:
+3. **GitHub Environment `dashboard-prod`** anlegen und Deployments auf `main`
+   beschränken. Dort die Werte derselben GitHub App hinterlegen:
 
-   | Setting | Wert |
+   | GitHub-Einstellung | Wert |
    | --- | --- |
-   | `CmsAuth__GitHubClientId` | Client-ID der GitHub App (App-Einstellungsseite) |
-   | `CmsAuth__GitHubClientSecret` | Der generierte Client-Secret |
-   | `CmsAuth__AllowedOrigins` | Kommagetrennte Hostnamen; mindestens `dashboard.liedertafel-mining.at` |
+   | Secret oder Variable `CMS_GITHUB_CLIENT_ID` | Client-ID der GitHub App, nicht die numerische App-ID; ein Secret hat Vorrang |
+   | Secret `CMS_GITHUB_CLIENT_SECRET` | Der generierte OAuth Client Secret |
 
-   `CmsAuth__AllowedOrigins` unterstützt den Wildcard `*` (→ `.+`), z. B.
-   `dashboard.liedertafel-mining.at,*.azurestaticapps.net`. Ohne passende
-   Allowlist wird kein Token ausgestellt.
-4. **Keine echten Werte ins Repo.** Diese App-Settings sind Portal-verwaltet
-   wie `StorageConnection` — bewusst keine Bicep-Änderung.
+   Eine **PEM-Datei ist der private Schlüssel der App und kein Client Secret**.
+   Dieser OAuth User Flow verwendet keine Installation Tokens. Secret-Werte
+   gehören ausschließlich in GitHub Secrets, nicht in Dateien oder Kommentare.
+4. **Azure OIDC für das Environment freigeben** und anschließend den Workflow
+   **Deploy Dashboard Configuration** auf `main` ausführen. Die genaue
+   Einrichtung steht in [infrastructure/README.md](../../infrastructure/README.md).
+   Der Workflow übergibt das Secret als sicheren Bicep-Parameter und setzt
+   `CmsAuth__GitHubClientId`, `CmsAuth__GitHubClientSecret` sowie
+   `CmsAuth__AllowedOrigins` in der Produktions-SWA. Andere App-Settings,
+   einschließlich `StorageConnection`, bleiben erhalten.
+
+Die Produktions-Allowlist steht in `infrastructure/dashboard-cms.bicep` und
+enthält `dashboard.liedertafel-mining.at`. PR-Builds prüfen die Bereitstellung
+ohne Produktionssecrets; ihre App-Settings werden nicht geändert. Änderungen
+des GitHub Secrets werden durch einen erneuten Workflow-Lauf übernommen.
 
 ### Redakteur-Workflow
 
@@ -101,6 +110,7 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 | `CSRF_DETECTED` | State und Cookie passten nicht zusammen (z. B. abgelaufenes Popup) — erneut anmelden |
 | `AUTH_CODE_REQUEST_FAILED` | Der Callback kam ohne Code/State an (Popup neu starten) |
 | `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung |
+| `incorrect_client_credentials` | Client-ID und OAuth Client Secret müssen zur selben GitHub App gehören. Werte in `dashboard-prod` korrigieren, **Deploy Dashboard Configuration** erneut ausführen und die Anmeldung neu starten |
 | 403 / `UNAUTHORIZED` | Keine EasyAuth-Sitzung oder Rolle nicht `admin`/`collaborator` |
 
 #### Leere Callback-Seite / API-Version prüfen
