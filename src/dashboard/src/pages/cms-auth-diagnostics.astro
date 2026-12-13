@@ -1,0 +1,75 @@
+---
+import DashboardLayout from "../layouts/DashboardLayout.astro";
+
+const frontendBuild = process.env.GITHUB_SHA ?? "local";
+---
+
+<DashboardLayout title="CMS-Anmeldung prüfen – Liedertafel">
+	<section class="section diagnostics" data-build={frontendBuild}>
+		<h1>CMS-Anmeldung prüfen</h1>
+		<p>Diese Seite zeigt, was der Callback auf dieser Domain tatsächlich zurückliefert.</p>
+		<p class="notice">Zuerst laufende CMS-Anmeldefenster schließen. Die Gegenproben verwenden
+			ungültige Testwerte und löschen dabei das CSRF-Cookie eines laufenden Anmeldeversuchs.</p>
+		<p>Frontend-Build: <code>{frontendBuild}</code></p>
+		<p id="diagnostics-status" role="status">Diagnose-Script noch nicht gestartet.</p>
+		<noscript><p>JavaScript ist deaktiviert. Zum Starten der Diagnose bitte aktivieren.</p></noscript>
+		<div class="actions">
+			<button id="diagnostics-start" type="button" disabled>Diagnose starten</button>
+			<button id="diagnostics-copy" type="button" disabled>Bericht kopieren</button>
+		</div>
+		<p>Nach der Messung: <a href="/api/cms-auth/callback?code=test&state=wrong" target="_blank" rel="noreferrer">Callback im Browser testen</a>.
+			Erwartet: sichtbarer Fehlertext nach der Weiterleitung.</p>
+		<p>Der Bericht enthält Status, Antwortgröße und Build-Versionen, keine Tokens, Cookies oder Profildaten.</p>
+		<pre class="card" id="diagnostics-report" tabindex="0" aria-label="Diagnosebericht">Noch keine Messung.</pre>
+	</section>
+</DashboardLayout>
+
+<script>
+	import { cmsAuthProbes, runCmsAuthProbe } from "../lib/cms-auth-diagnostics";
+
+	const section = document.querySelector<HTMLElement>(".diagnostics")!;
+	const status = document.querySelector<HTMLElement>("#diagnostics-status")!;
+	const start = document.querySelector<HTMLButtonElement>("#diagnostics-start")!;
+	const copy = document.querySelector<HTMLButtonElement>("#diagnostics-copy")!;
+	const output = document.querySelector<HTMLElement>("#diagnostics-report")!;
+	const frontendBuild = section.dataset.build ?? "local";
+
+	status.textContent = "Bereit. Pro Prüfung gilt ein Zeitlimit von 15 Sekunden.";
+	start.disabled = false;
+	start.addEventListener("click", async () => {
+		start.disabled = true;
+		copy.disabled = true;
+		const report = {
+			origin: location.origin, frontendBuild, time: new Date().toISOString(),
+			probes: [] as Awaited<ReturnType<typeof runCmsAuthProbe>>[],
+		};
+		try {
+			for (const probe of cmsAuthProbes) {
+				status.textContent = `${probe.name} wird geprüft…`;
+				report.probes.push(await runCmsAuthProbe(probe, frontendBuild));
+				output.textContent = JSON.stringify(report, null, 2);
+			}
+			status.textContent = "Diagnose abgeschlossen. Bericht kopieren oder fotografieren.";
+		} catch {
+			status.textContent = "Diagnose abgebrochen. Vorhandene Ergebnisse stehen im Bericht.";
+		} finally {
+			start.disabled = false;
+			copy.disabled = report.probes.length === 0;
+		}
+	});
+	copy.addEventListener("click", async () => {
+		try {
+			await navigator.clipboard.writeText(output.textContent ?? "");
+			status.textContent = "Bericht kopiert.";
+		} catch {
+			status.textContent = "Kopieren nicht verfügbar. Bericht bitte manuell markieren oder fotografieren.";
+		}
+	});
+</script>
+
+<style>
+	.diagnostics { max-width: 48rem; }
+	.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+	code, pre { overflow-wrap: anywhere; }
+	pre { white-space: pre-wrap; font-size: 0.85rem; }
+</style>

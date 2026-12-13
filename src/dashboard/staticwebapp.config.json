@@ -1,6 +1,12 @@
 {
   "routes": [
     {
+      "route": "/api/cms-auth/callback",
+      "methods": ["GET", "HEAD"],
+      "rewrite": "/cms-auth-callback/index.html",
+      "allowedRoles": ["admin", "collaborator"]
+    },
+    {
       "route": "/api/*",
       "allowedRoles": [
         "admin",

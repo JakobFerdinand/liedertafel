@@ -20,6 +20,24 @@ Monday buckets, comparison validation, zero filling, unknown classifications,
 masked IDs, range-bound handles, filter semantics, cached pagination, expired
 snapshots, chronological gaps, no-store headers, and cancellation.
 
+CMS checks exercise `/api/cms-auth/complete?oauth_code=…` callbacks with the CSRF cookie before, between
+and after other cookies, including multiple Cookie header values. They reject
+wrong state, malformed or duplicate CSRF cookies and unauthorized principals
+before exchanging a code. Refresh success and GitHub error responses must stay
+JSON objects. Only the external GitHub token exchange is stubbed; no real tokens
+or credentials are used. The completion endpoint rejects the reserved `code`
+query parameter; the outbound GitHub exchange still sends `code` in its body.
+These are endpoint tests, not a Functions-host or browser OAuth integration test.
+The static callback forwarding has separate frontend tests:
+`cd src/dashboard && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-callback.test.ts`.
+The SWA rewrite and popup navigation require a deployed browser check; see
+`src/dashboard/README.md`.
+
+Every CMS response must carry the API assembly version in `X-Cms-Auth-Build`.
+CI passes `SourceRevisionId` when testing and publishing, and sets
+`CMS_AUTH_EXPECTED_BUILD_SHA` for the harness to verify the embedded commit SHA.
+The dashboard deployment workflow runs these checks before publishing.
+
 With Azurite Table Storage running on the standard loopback port 10002:
 
 ```bash

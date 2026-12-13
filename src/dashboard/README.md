@@ -22,8 +22,11 @@ Sign-in is relayed by the `/api/cms-auth` endpoint of `src/dashboard-api`
 (`src/dashboard-api/features/cmsauth/CmsAuth.cs`). It requires the existing
 EasyAuth session (roles `admin`/`collaborator`) and runs the OAuth user flow of
 the GitHub App (same as the reference worker `sveltia-cms-auth`): redirect to
-GitHub with a CSRF cookie, the callback exchanges the code against the client
-secret, and the user access token plus refresh token reach the Sveltia popup
+GitHub with a CSRF cookie. The configured `/api/cms-auth/callback` URL serves a
+static forwarding page through an exact SWA rewrite. It renames GitHub's `code`
+query parameter to `oauth_code` and replaces the popup location with
+`/api/cms-auth/complete`, which exchanges the code against the client secret.
+The user access token plus refresh token reach the Sveltia popup
 via `postMessage`. Sveltia's sign-in reads the user profile (`GET /user`), which
 installation tokens cannot serve — that is why the relay issues a user access
 token. Editors see GitHub's own authorization page once; afterwards Sveltia
@@ -97,5 +100,88 @@ Fehlermeldungen erscheinen als Fehlerseite des Auth-Relays:
 | `MISCONFIGURED_CLIENT` | Eins der Settings `CmsAuth__GitHubClientId`, `CmsAuth__GitHubClientSecret` oder `CmsAuth__AllowedOrigins` fehlt |
 | `CSRF_DETECTED` | State und Cookie passten nicht zusammen (z. B. abgelaufenes Popup) — erneut anmelden |
 | `AUTH_CODE_REQUEST_FAILED` | Der Callback kam ohne Code/State an (Popup neu starten) |
-| `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung, weil es hier keinen Log-Zugriff gibt |
+| `CMS_TOKEN_MINT_FAILED` | GitHub hat den Tausch abgelehnt oder war nicht erreichbar (falsche Client-ID/-Secret, Code zu alt). Der Detail-Grund steht direkt in der Meldung |
 | 403 / `UNAUTHORIZED` | Keine EasyAuth-Sitzung oder Rolle nicht `admin`/`collaborator` |
+
+#### Leere Callback-Seite / API-Version prüfen
+
+Azure SWA has a [reported conflict with the query parameter `code`](https://github.com/Azure/static-web-apps/issues/165):
+an API request can fail with an empty HTTP 500 before the Function runs.
+The static callback rewrite and the `oauth_code` completion route avoid that
+parameter in API requests. The rewrite must precede `/api/*`; both paths require
+the existing `admin`/`collaborator` role. The forwarding page keeps the same popup
+for Sveltia's `window.opener` handshake, sends only code/state to a fixed
+same-origin target and rejects duplicate parameters. CSRF validation and the
+GitHub token exchange still happen in the API.
+
+Auf dem Handy `/cms-auth-diagnostics/` auf **derselben Domain wie der Fehler**
+öffnen (auch in der PR-Vorschau verfügbar), laufende CMS-Anmeldefenster schließen
+und **Diagnose starten** drücken. Die Seite prüft die EasyAuth-Sitzung, den
+API-Callback mit `oauth_code` und ungültigem State, eine zweite HTML-Fehlerantwort,
+eine JSON-Gegenprobe mit ungültigem Datumsbereich, den statischen Callback-Eingang
+und die HTML-Gegenprobe mit zusätzlichem `code=test`. Die JSON-Probe erwartet HTTP 400
+und führt keine Storage-Abfrage aus. Den Bericht über **Bericht kopieren** teilen.
+Er enthält keine Antwort-Bodies, Profildaten, Cookies oder Tokens.
+
+Wenn dieselbe HTML-Gegenprobe ohne `code` funktioniert und mit `code` einen
+leeren 500 liefert, ist der Fehler an diesen Parameter gebunden. Die reparierte
+Callback-API muss HTTP 200 mit `CSRF_DETECTED` liefern; der statische Eingang
+muss HTTP 200 mit `callbackBridge: true` liefern. Er enthält keinen API-Build-Header.
+`fetch` führt die Weiterleitung nicht aus: zusätzlich **Callback im Browser
+testen** öffnen. Nach der Weiterleitung auf `/api/cms-auth/complete?oauth_code=…`
+muss sichtbarer Fehlertext erscheinen. Erst danach den echten CMS-Popup-Flow testen.
+
+Der statische Frontend-Build wird mit dem API-Build verglichen. In PR-Builds ist
+dies die von GitHub gebaute Merge-SHA. `buildMatchesFrontend: null` bedeutet,
+dass kein Vergleich möglich war; `false` zeigt unterschiedliche Versionen.
+Die statische Überschrift bleibt auch bei einem JavaScript-Fehler sichtbar;
+„Diagnose-Script noch nicht gestartet“ grenzt einen Lade-/Scriptfehler ein.
+
+`X-Cms-Auth-Build` enthält die einkompilierte Assembly-Version mit Commit-SHA
+(`1.0.0+<sha>`), auch auf dem 302-Redirect zu GitHub und auf Fehlerseiten. Der
+Workflow setzt dafür `SourceRevisionId` beim Build. Ein App-Setting wie
+`DeployMarker` oder ein statischer Frontend-Marker belegt keine API-Codeversion.
+
+Im angemeldeten Dashboard auf der Custom-Domain die DevTools öffnen. Im
+Network-Tab **Preserve log** einschalten und in der Console ausführen (erst nach
+Abschluss eines laufenden Anmeldeversuchs; die Fehlerseiten löschen das CSRF-Cookie):
+
+```js
+for (const path of [
+  '/api/cms-auth/complete?oauth_code=test&state=wrong',
+  '/api/cms-auth?provider=gitlab',
+]) {
+  const response = await fetch(path, {
+    credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+  });
+  const body = await response.text();
+  console.log({
+    path,
+    status: response.status,
+    type: response.type,
+    contentType: response.headers.get('Content-Type'),
+    build: response.headers.get('X-Cms-Auth-Build'),
+    bytes: new TextEncoder().encode(body).length,
+    visibleStatus: body.includes('id="cms-auth-status"'),
+    csrfError: body.includes('CSRF_DETECTED'),
+    unsupportedBackend: body.includes('UNSUPPORTED_BACKEND'),
+  });
+}
+```
+
+Beide Antworten müssen HTTP 200, `text/html`, einen nichtleeren Body und dieselbe
+Build-SHA liefern. Der Callback enthält `CSRF_DETECTED`, der zweite Aufruf
+`UNSUPPORTED_BACKEND`; beide enthalten statischen Statustext. Hier werden keine
+GitHub-Tokens angefordert. Mehrfach wiederholen, um wechselnde Instanzen zu erkennen.
+
+`type: "opaqueredirect"` mit Status 0 bedeutet bei `redirect: 'manual'`, dass der
+Browser einen Redirect verbirgt: im Network-Tab die Redirect-Kette prüfen. Eine
+Umleitung zu `/.auth/login/github` betrifft die EasyAuth-Sitzung, nicht den
+OAuth-Code-Tausch. Ein fehlender Build-Header allein beweist keinen alten Host:
+auch vorgeschaltete Antworten oder Fehler vor der Rückgabe kommen infrage.
+
+Erst nach diesen Prüfungen den echten Popup-Flow untersuchen (`window.opener`,
+Login-/Consent-Redirects, Console). Tokens, Cookies, OAuth-Codes und unbereinigte
+HAR-Dateien nicht in Issues kopieren. Für managed Functions können API-Requests
+und Fehler über [Application Insights](https://learn.microsoft.com/en-us/azure/static-web-apps/monitor)
+untersucht werden.
