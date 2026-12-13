@@ -381,7 +381,7 @@ static string FindRepoFile(string relative)
 	return directory is null ? throw new InvalidOperationException($"Repo file not found walking up from {AppContext.BaseDirectory}: {relative}")
 		: Path.Combine(directory.FullName, relative);
 }
-var cmsConfig = File.ReadAllLines(FindRepoFile("src/dashboard/public/static-admin/config.yml"));
+var cmsConfig = File.ReadAllLines(FindRepoFile("src/dashboard/public/cms/config.yml"));
 Check(cmsConfig.Length > 0 && cmsConfig.All(line => !line.StartsWith('\t')), "chronik cms config.yml contains no tab indentation (stays valid YAML)");
 
 if (args.Contains("--fixtures"))

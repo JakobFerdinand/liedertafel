@@ -47,7 +47,7 @@ concurrency group to prevent competing app-settings writes.
    live settings with empty strings. The production job is skipped on PRs and
    on manual runs targeting other branches.
 5. After success, start a fresh sign-in at
-   `https://dashboard.liedertafel-mining.at/static-admin/`. Azure readback verifies
+   `https://dashboard.liedertafel-mining.at/cms/`. Azure readback verifies
    deployment, but does not prove that GitHub accepts the OAuth credentials.
 
 The callback URL on the GitHub App remains

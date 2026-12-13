@@ -37,6 +37,7 @@
 		<a class="navbar-brand" href="/">Liedertafel Dashboard</a>
 		<a href="/">Übersicht</a>
 		<a href="/sessions">Sitzungen</a>
+		<a href="/cms/">CMS</a>
 		<a href="https://liedertafel.at" rel="noreferrer" target="_blank">Zur Website</a>
 		{#if user}
 			<span class="navbar-user">

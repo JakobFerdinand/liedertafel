@@ -13,6 +13,7 @@ collections:
   - name: geschichte
     label: Geschichte
     folder: src/website/src/content/history
+    summary: '{{date}} – {{title}}'
     slug: '{{fields.date}}_{{slug}}'
     media_folder: img
     public_folder: ./img
@@ -35,6 +36,10 @@ collections:
       - name: image
         label: Bild
         widget: image
+        required: false
+      - name: body
+        label: Inhalt
+        widget: markdown
         required: false
   - name: chronik-gruppen
     label: Chronik-Gruppen
