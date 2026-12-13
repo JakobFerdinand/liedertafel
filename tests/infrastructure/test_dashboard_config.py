@@ -41,12 +41,12 @@ ENV = {
 
 
 class AzureStub:
-    def __init__(self):
+    def __init__(self, change_type="Modify"):
         self.calls = []
         self.before = {"properties": BEFORE.copy()}
         self.after = {"properties": AFTER.copy()}
         self.raced = None
-        self.preview = {"status": "Succeeded", "changes": [{"changeType": "Modify", "resourceId": SETTING_ID}]}
+        self.preview = {"status": "Succeeded", "changes": [{"changeType": change_type, "resourceId": SETTING_ID}]}
         self.failed_command = None
         self.deployed = False
         self.parameter_files = []
@@ -102,14 +102,16 @@ class DeploymentTests(unittest.TestCase):
         return code
 
     def test_deploy_preserves_existing_settings_and_uses_secure_parameters(self):
-        stub = AzureStub()
-        self.assertEqual(self.run_deploy(stub), 0)
-        self.assertTrue(stub.deployed)
-        self.assertEqual(stub.settings_reads, 3)
-        self.assertEqual(stub.parameters[0], stub.parameters[1], "what-if and apply must use the same snapshot")
-        self.assertEqual(stub.parameters[0]["existingAppSettings"]["value"], BEFORE)
-        self.assertEqual(stub.parameters[0]["cmsGitHubClientSecret"]["value"], SECRET)
-        self.assertEqual(stub.parameters[0]["cmsGitHubClientId"]["value"], CLIENT)
+        for change_type in ["Modify", "Unsupported"]:
+            with self.subTest(change_type=change_type):
+                stub = AzureStub(change_type)
+                self.assertEqual(self.run_deploy(stub), 0)
+                self.assertTrue(stub.deployed)
+                self.assertEqual(stub.settings_reads, 3)
+                self.assertEqual(stub.parameters[0], stub.parameters[1], "what-if and apply must use the same snapshot")
+                self.assertEqual(stub.parameters[0]["existingAppSettings"]["value"], BEFORE)
+                self.assertEqual(stub.parameters[0]["cmsGitHubClientSecret"]["value"], SECRET)
+                self.assertEqual(stub.parameters[0]["cmsGitHubClientId"]["value"], CLIENT)
 
     def test_inputs_reject_missing_wrong_credential_types_and_untrusted_refs(self):
         cases = [
@@ -147,8 +149,15 @@ class DeploymentTests(unittest.TestCase):
                     {"status": "Succeeded", "changes": None},
                     {"status": "Succeeded", "changes": [{}]}]
         previews += [{"status": "Succeeded", "changes": [{"changeType": kind, "resourceId": SETTING_ID}]}
-                     for kind in ["Delete", "Replace", "Deploy", "Unsupported", "Create"]]
-        previews += [{"status": "Succeeded", "changes": [{"changeType": "Modify", "resourceId": SITE_ID}]}]
+                     for kind in ["Delete", "Replace", "Deploy", "Create"]]
+        previews += [{"status": "Succeeded", "changes": [{"changeType": kind, "resourceId": resource_id}]}
+                     for kind in ["Modify", "Unsupported"]
+                     for resource_id in [SITE_ID, SETTING_ID + "/child", SITE_ID + "/config/functionappsettings",
+                                         SETTING_ID.replace("liedertafel-dashboard", "liedertafel")]]
+        previews += [{"status": "Succeeded", "changes": [
+            {"changeType": "Unsupported", "resourceId": SETTING_ID},
+            {"changeType": "Modify", "resourceId": SITE_ID},
+        ]}]
         for preview in previews:
             with self.subTest(preview=preview):
                 stub = AzureStub()
@@ -187,10 +196,24 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.run_deploy(stub), 0)
 
     def test_concurrent_setting_change_aborts_before_apply(self):
-        stub = AzureStub()
-        stub.raced = {"properties": BEFORE | {"OtherService": "rotated-in-portal"}}
+        for change_type in ["Modify", "Unsupported"]:
+            with self.subTest(change_type=change_type):
+                stub = AzureStub(change_type)
+                stub.raced = {"properties": BEFORE | {"OtherService": "rotated-in-portal"}}
+                self.assertEqual(self.run_deploy(stub), 1)
+                self.assertFalse(stub.deployed)
+
+    def test_unsupported_preview_requires_readable_existing_settings_and_verified_readback(self):
+        stub = AzureStub("Unsupported")
+        stub.before = {"properties": {}}
         self.assertEqual(self.run_deploy(stub), 1)
         self.assertFalse(stub.deployed)
+        for key in AFTER:
+            with self.subTest(key=key):
+                stub = AzureStub("Unsupported")
+                stub.after["properties"][key] = "unexpected"
+                self.assertEqual(self.run_deploy(stub), 1)
+                self.assertTrue(stub.deployed)
 
     def test_readback_detects_wrong_credentials_origins_or_lost_settings(self):
         for key in AFTER:
