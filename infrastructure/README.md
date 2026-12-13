@@ -66,8 +66,13 @@ it as an `@secure()` object. Bicep overlays the three managed CMS keys with
 and client secret are passed in a private temporary parameter file, deleted on
 success or failure. Azure stdout/stderr and what-if property values are not
 printed or uploaded. The helper accepts only a successful what-if with changes
-limited to modifying the existing app-settings resource; destructive,
-inconclusive or malformed previews stop the deployment. It also checks for
+limited to the existing dashboard app-settings resource. For that exact resource,
+it accepts `Modify` and Azure's `Unsupported` result: Static Web App app settings
+can be read through the list API and deployed with Bicep, but what-if cannot
+compare them. A complete existing settings snapshot is required before this
+exception is considered. `Unsupported` on any other resource, resource creation,
+destructive changes and other inconclusive or malformed previews still stop the
+deployment. It also checks for
 concurrent settings changes before applying and verifies every preserved value
 afterwards. Avoid manual portal edits while the configuration job is running.
 

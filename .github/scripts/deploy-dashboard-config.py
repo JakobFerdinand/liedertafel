@@ -89,11 +89,16 @@ def check_preview(result, resource_id):
         if kind in {"Ignore", "NoChange"}:
             continue
         is_target = change["resourceId"].lower() == resource_id.lower()
-        if kind != "Modify" or not is_target:
+        # SWA config/appsettings is readable through its list API, but Azure
+        # what-if reports Unsupported. deploy() has already read and validated
+        # the existing settings; allow this only for that exact config resource.
+        if kind not in {"Modify", "Unsupported"} or not is_target:
             target = "dashboard app settings" if is_target else "another resource"
             raise DeploymentError(
-                f"CMS what-if refused {kind} on {target}; only Modify on dashboard app settings is allowed."
+                f"CMS what-if refused {kind} on {target}; only Modify or Unsupported on dashboard app settings is allowed."
             )
+        if kind == "Unsupported":
+            print("CMS what-if cannot diff dashboard app settings; the existing settings snapshot and readback are required.")
 
 
 def deploy(client_id, secret):
