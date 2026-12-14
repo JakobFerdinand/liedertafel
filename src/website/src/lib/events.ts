@@ -26,13 +26,6 @@ const pdfFiles = import.meta.glob("../content/events/assets/*.pdf", {
 	import: "default",
 }) as Record<string, string>;
 
-// Calendar day of `now` in local time. On this static site it is the build day.
-export function today(now: Date = new Date()): string {
-	const month = String(now.getMonth() + 1).padStart(2, "0");
-	const day = String(now.getDate()).padStart(2, "0");
-	return `${now.getFullYear()}-${month}-${day}`;
-}
-
 export function formatEventDate(date: string, style: EventDateStyle): string {
 	const [year, month, day] = date.split("-").map(Number);
 	return formatters[style].format(new Date(Date.UTC(year, month - 1, day)));
