@@ -41,6 +41,9 @@ collections:
         label: Inhalt
         widget: markdown
         required: false
+        # Keine Bild-Links und -Captions im Fließtext (Sveltia-Optionen)
+        linked_images: false
+        captioned_images: false
   - name: chronik-gruppen
     label: Chronik-Gruppen
     files:
