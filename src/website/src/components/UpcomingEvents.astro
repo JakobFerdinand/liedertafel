@@ -1,7 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import { formatEventDate, selectUpcoming } from "../lib/events";
-import { isUpcoming, todayISO } from "../lib/event-dates";
+import { todayISO } from "../lib/event-dates";
 
 const upcomingEvents = selectUpcoming(await getCollection("events"), todayISO());
 
@@ -75,7 +75,7 @@ const hasMoreThanMobileDefault = upcomingEvents.length > 3;
 			card.classList.toggle("event-card--hidden-desktop", index >= 4);
 		});
 
-		const expandable = section.querySelector(".events-expandable");
+		const expandable = section.querySelector<HTMLElement>(".events-expandable");
 		if (expandable) expandable.hidden = upcoming.length <= 3;
 	}
 
