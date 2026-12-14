@@ -1,6 +1,4 @@
 ---
-import type { ImageMetadata } from "astro";
-import { Image } from "astro:assets";
 import { getCollection, render } from "astro:content";
 import Layout from "../layouts/Layout.astro";
 import Footer from "../components/Footer.astro";
@@ -11,7 +9,6 @@ interface TimelineEntry {
 	formattedDate: string;
 	title: string;
 	subtitle?: string;
-	image?: ImageMetadata;
 	hasContent: boolean;
 	Content: Awaited<ReturnType<typeof render>>["Content"];
 }
@@ -80,7 +77,6 @@ const timelineEntries = await Promise.all(
 				formattedDate: formatHistoryDate(entry.data.date),
 				title: entry.data.title,
 				subtitle: entry.data.subtitle,
-				image: entry.data.image,
 				hasContent: (entry.body?.trim().length ?? 0) > 0,
 				Content,
 			} satisfies TimelineEntry;
@@ -163,20 +159,9 @@ if (timelineEntries.length > 0) {
 														{entry.subtitle && <p>{entry.subtitle}</p>}
 													</div>
 												</summary>
-												{(entry.image || entry.hasContent) && (
+												{entry.hasContent && (
 													<div class="timeline-content">
-														{entry.image && (
-															<button
-																type="button"
-																class="timeline-image-trigger"
-																data-image-src={entry.image.src}
-																data-image-alt={`Bild zu ${entry.title}`}
-																aria-label={`Bild zu ${entry.title} vergrößern`}
-															>
-																<Image src={entry.image} alt={`Bild zu ${entry.title}`} loading="lazy" />
-															</button>
-														)}
-														{entry.hasContent && <entry.Content />}
+														<entry.Content />
 													</div>
 												)}
 											</details>
