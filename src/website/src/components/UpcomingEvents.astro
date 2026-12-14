@@ -1,8 +1,9 @@
 ---
 import { getCollection } from "astro:content";
-import { formatEventDate, today, selectUpcoming } from "../lib/events";
+import { formatEventDate, selectUpcoming } from "../lib/events";
+import { todayISO } from "../lib/event-dates";
 
-const upcomingEvents = selectUpcoming(await getCollection("events"), today());
+const upcomingEvents = selectUpcoming(await getCollection("events"), todayISO());
 
 const hasMoreThanMobileDefault = upcomingEvents.length > 3;
 ---
@@ -17,6 +18,7 @@ const hasMoreThanMobileDefault = upcomingEvents.length > 3;
 					<li
 						class={`event-card${index >= 3 ? " event-card--hidden-mobile" : ""}${index >= 4 ? " event-card--hidden-desktop" : ""}`}
 						id={event.id}
+						data-date={event.data.date}
 					>
 						<a href={`/termine/${event.id}`} class="event-card__link" aria-label={`Details zu ${event.data.name}`}>
 							<p class="event-date">{formatEventDate(event.data.date, "short")}</p>
@@ -37,6 +39,48 @@ const hasMoreThanMobileDefault = upcomingEvents.length > 3;
 		</section>
 	)
 }
+
+<script>
+	import { isUpcoming, todayISO } from "../lib/event-dates";
+
+	// Der statische Build filtert vergangene Termine nur zum Build-Zeitpunkt.
+	// Damit auch ein älterer Build keine alten Termine mehr zeigt, wird der
+	// Filter beim Laden der Seite im Browser erneut angewendet: Vergangene
+	// Karten werden entfernt und die Sichtbarkeitsklassen auf die
+	// verbleibenden Termine neu verteilt.
+	function prunePastEvents(): void {
+		const section = document.getElementById("termine");
+		const list = section?.querySelector(".events-list");
+		if (!(section instanceof HTMLElement) || !(list instanceof HTMLElement)) return;
+
+		const todayDate = todayISO();
+		const cards = Array.from(list.querySelectorAll<HTMLElement>(".event-card"));
+		const upcoming = cards.filter((card) => {
+			const date = card.dataset.date;
+			return !date || isUpcoming(date, todayDate);
+		});
+		const upcomingSet = new Set(upcoming);
+
+		for (const card of cards) {
+			if (!upcomingSet.has(card)) card.remove();
+		}
+
+		if (upcoming.length === 0) {
+			section.remove();
+			return;
+		}
+
+		upcoming.forEach((card, index) => {
+			card.classList.toggle("event-card--hidden-mobile", index >= 3);
+			card.classList.toggle("event-card--hidden-desktop", index >= 4);
+		});
+
+		const expandable = section.querySelector<HTMLElement>(".events-expandable");
+		if (expandable) expandable.hidden = upcoming.length <= 3;
+	}
+
+	prunePastEvents();
+</script>
 
 <style>
 	.events {
