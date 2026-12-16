@@ -2,26 +2,26 @@
   "routes": [
     {
       "route": "/cms",
-      "redirect": "/cms/",
+      "redirect": "/chronik/",
+      "statusCode": 301,
+      "allowedRoles": ["admin", "collaborator"]
+    },
+    {
+      "route": "/cms/*",
+      "redirect": "/chronik/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
     {
       "route": "/static-admin",
-      "redirect": "/cms/",
+      "redirect": "/chronik/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
     {
       "route": "/static-admin/*",
-      "redirect": "/cms/",
+      "redirect": "/chronik/",
       "statusCode": 301,
-      "allowedRoles": ["admin", "collaborator"]
-    },
-    {
-      "route": "/api/cms-auth/callback",
-      "methods": ["GET", "HEAD"],
-      "rewrite": "/cms-auth-callback/index.html",
       "allowedRoles": ["admin", "collaborator"]
     },
     {

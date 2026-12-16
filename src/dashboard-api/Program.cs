@@ -1,5 +1,5 @@
 using Azure.Data.Tables;
-using DashboardApi.Features.CmsAuth;
+using DashboardApi.Features.Content;
 using DashboardApi.Features.PageViews;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +21,8 @@ var host = new HostBuilder()
 		services.AddScoped<IInsightReader, TableInsightReader>();
 		services.AddSingleton(new SessionHandles(connection));
 		services.AddSingleton<SessionSnapshots>();
+		services.AddSingleton<IContentRepository>(_ => new GitHubContentRepository(
+			new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, GitHubAppSettings.FromEnvironment()));
 	})
 	.Build();
 

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'infrastructure/dashboard-cms.bicep'
+      - 'infrastructure/dashboard-config.bicep'
       - 'infrastructure/bicepconfig.json'
       - '.github/scripts/deploy-dashboard-config.py'
       - '.github/workflows/deploy-dashboard-config.yml'
@@ -13,7 +13,7 @@ on:
     types: [opened, synchronize, reopened]
     branches: [main]
     paths:
-      - 'infrastructure/dashboard-cms.bicep'
+      - 'infrastructure/dashboard-config.bicep'
       - 'infrastructure/bicepconfig.json'
       - '.github/scripts/deploy-dashboard-config.py'
       - '.github/workflows/deploy-dashboard-config.yml'
@@ -34,10 +34,10 @@ jobs:
       - name: Compile Bicep
         run: |
           az bicep install
-          az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
+          az bicep build --file infrastructure/dashboard-config.bicep --stdout >/dev/null
 
   deploy:
-    name: Deploy production CMS settings
+    name: Deploy production settings
     needs: check
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -55,7 +55,7 @@ jobs:
       - name: Validate required GitHub configuration
         env:
           CMS_GITHUB_CLIENT_ID: ${{ secrets.CMS_GITHUB_CLIENT_ID || vars.CMS_GITHUB_CLIENT_ID }}
-          CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
+          CMS_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CMS_GITHUB_APP_PRIVATE_KEY }}
         run: python3 .github/scripts/deploy-dashboard-config.py --check-inputs
       - uses: azure/login@v3
         with:
@@ -65,9 +65,9 @@ jobs:
       - name: Compile Bicep
         run: |
           az bicep install
-          az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
+          az bicep build --file infrastructure/dashboard-config.bicep --stdout >/dev/null
       - name: Preserve, deploy and verify production settings
         env:
           CMS_GITHUB_CLIENT_ID: ${{ secrets.CMS_GITHUB_CLIENT_ID || vars.CMS_GITHUB_CLIENT_ID }}
-          CMS_GITHUB_CLIENT_SECRET: ${{ secrets.CMS_GITHUB_CLIENT_SECRET }}
+          CMS_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CMS_GITHUB_APP_PRIVATE_KEY }}
         run: python3 .github/scripts/deploy-dashboard-config.py
