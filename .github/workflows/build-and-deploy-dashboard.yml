@@ -9,6 +9,7 @@ on:
       - 'src/dashboard-api/**'
       - 'src/pageview-storage/**'
       - 'tests/dashboard-api/**'
+      - 'src/website/src/content.config.ts'
       - '.github/workflows/build-and-deploy-dashboard.yml'
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -19,6 +20,7 @@ on:
       - 'src/dashboard-api/**'
       - 'src/pageview-storage/**'
       - 'tests/dashboard-api/**'
+      - 'src/website/src/content.config.ts'
       - '.github/workflows/build-and-deploy-dashboard.yml'
 
 permissions:
