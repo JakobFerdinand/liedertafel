@@ -186,6 +186,7 @@ foreach (var day in new[] { spring, autumn })
 	Check(edgeRows.Select(r => r.Path).Order().SequenceEqual(["/last", "/start"]), $"reader scans the UTC partitions covering Vienna day {day.Start:yyyy-MM-dd}");
 }
 // CMS auth relay: EasyAuth gate, allowlist and handshake error pages follow the Sveltia reference worker.
+await ContentChecks.RunAsync(Check);
 var cms = new CmsAuth(NullLogger<CmsAuth>.Instance);
 async Task<(HttpStatusCode Status, string Body, HttpResponseData Response)> ReadHtml(Task<HttpResponseData> action)
 {

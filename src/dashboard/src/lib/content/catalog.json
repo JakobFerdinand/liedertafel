@@ -1,0 +1,38 @@
+{
+	"history": {
+		"label": "Geschichte",
+		"directory": "src/website/src/content/history",
+		"fields": [
+			{ "name": "date", "label": "Datum", "type": "string", "required": true, "pattern": "^(\\d{4}|\\d{4}-\\d{2}|\\d{4}-\\d{2}-\\d{2})$", "message": "Datum muss im Format yyyy, yyyy-mm oder yyyy-mm-dd angegeben werden." },
+			{ "name": "title", "label": "Titel", "type": "string", "required": true },
+			{ "name": "subtitle", "label": "Untertitel", "type": "string", "required": false }
+		]
+	},
+	"history-groups": {
+		"label": "Gliederung",
+		"directory": "src/website/src/content/history-groups",
+		"fields": [
+			{
+				"name": "groups",
+				"label": "Abschnitte",
+				"type": "list",
+				"required": true,
+				"fields": [
+					{ "name": "title", "label": "Titel", "type": "string", "required": true },
+					{ "name": "from", "label": "Von (Jahr)", "type": "integer", "required": true },
+					{ "name": "message", "label": "Nachricht", "type": "string", "required": false }
+				]
+			}
+		]
+	},
+	"events": {
+		"label": "Termine",
+		"directory": "src/website/src/content/events",
+		"fields": [
+			{ "name": "date", "label": "Datum", "type": "string", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "message": "Datum muss im Format yyyy-mm-dd angegeben werden." },
+			{ "name": "name", "label": "Name", "type": "string", "required": true },
+			{ "name": "location", "label": "Ort", "type": "string", "required": true },
+			{ "name": "pdf", "label": "PDF (Pfad)", "type": "string", "required": false }
+		]
+	}
+}
