@@ -6,8 +6,8 @@ Use this guide when editing or extending the codebase.
 ## Repository Layout
 - src/website: self-contained Astro site with pages in `src/pages`, reusable sections in `src/components`, global shell/CSS in `src/layouts/Layout.astro`, assets in `src/assets`, content collections under `src/content`, and static files in `public/`.
 - src/website-api: Azure Functions managed API (C# .NET isolated); serves the `/api/pageview` endpoint and writes page views to Azure Table Storage.
-- src/dashboard: internal, auth-gated Astro dashboard (Svelte islands + Layerchart) for the `liedertafel-dashboard` Static Web App; overview at `/`, session inspector at `/sessions`. Shared API/date helpers in `src/lib`, UI grouped under `src/components/{filters,overview,breakdowns,sessions}`, styling in `src/styles/global.css`. `public/cms/` serves the Chronik CMS (Sveltia) at `/cms/`; setup and editor workflow in `src/dashboard/README.md`.
-- src/dashboard-api: Azure Functions managed API (C# .NET isolated); serves read-only `/api/pageviews/stats`, `/api/pageviews/sessions`, and `/api/pageviews/sessions/{sessionRef}` endpoints. All require bounded Vienna date ranges; session references are opaque, range-bound handles. The `/api/cms-auth` endpoint (`features/cmsauth`) relays Sveltia CMS sign-in through the GitHub App OAuth user flow (Sveltia's sign-in reads `/user`, which installation tokens cannot serve). Its production `CmsAuth__*` settings are deployed by `deploy-dashboard-config.yml` and `infrastructure/dashboard-cms.bicep` from the `dashboard-prod` GitHub Environment; setup is in `infrastructure/README.md`. The OAuth client secret is not the GitHub App's PEM private key.
+- src/dashboard: internal, auth-gated Astro dashboard (Svelte islands + Layerchart) for the `liedertafel-dashboard` Static Web App; overview at `/`, session inspector at `/sessions`. Shared API/date helpers in `src/lib`, UI grouped under `src/components/{filters,overview,breakdowns,sessions}`, styling in `src/styles/global.css`. `/chronik` edits history entries, outline and events (`src/components/chronik`, logic and the shared field catalog in `src/lib/content`); setup and editor workflow in `src/dashboard/README.md`.
+- src/dashboard-api: Azure Functions managed API (C# .NET isolated); serves read-only `/api/pageviews/stats`, `/api/pageviews/sessions`, and `/api/pageviews/sessions/{sessionRef}` endpoints. All require bounded Vienna date ranges; session references are opaque, range-bound handles. `/api/content/*` and `/api/content-images` (`features/content`) commit website content to `main` with the GitHub App installation token, authored as the signed-in editor. Its production `GitHubApp__*` settings are deployed by `deploy-dashboard-config.yml` and `infrastructure/dashboard-config.bicep` from the `dashboard-prod` GitHub Environment.
 - src/pageview-storage: shared C# library (net10.0) referenced by both APIs; owns the stored pageview shape (`PageViewEntity`), table name and `Pv|yyyy-MM-dd` UTC partition scheme (`PageViewTable`) and navigation vocabulary (`NavigationTypes`). Change stored-data rules here, never in an API. Its path is in both API workflows' path filters.
 - src/archive: Rust choir archive. `backend-rs/` owns the API, static export, finite workers, migrations and OTLP; its nested `AGENTS.md` lists feature-specific checks. `compose.yaml`, `dev.sh` and `dev.env` provide the .NET-free local development stack (PostgreSQL/Azurite/Mailpit via Compose), and `frontend/` is the unchanged Next.js static client. Follow `src/archive/README.md` for startup and verification.
 - tests/archive: shared synthetic fixtures — `apphost/TestAssets/` (video clip used by the Rust and browser tests) and `fixtures/drive-inventur/` (bulk-import corpus, #143); the cross-stack gate lives in `src/archive/backend-rs/tests/image/`. Browser checks live in `src/archive/frontend/tests`.
@@ -37,8 +37,7 @@ source-folder inventory (Drive, #98) runbook lives at
 - Dashboard dev server: `cd src/dashboard && pnpm run dev`
 - Dashboard check (Astro and Svelte): `cd src/dashboard && pnpm run check`
 - Dashboard build: `cd src/dashboard && pnpm run build`
-- Dashboard frontend loader and CMS diagnostics tests (pure, no browser; Node's built-in runner with type stripping, Node 24): from `src/dashboard`, `pnpm run test:unit`. Single test: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-diagnostics.test.ts`.
-- CMS callback forwarding tests: from `src/dashboard`, `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/cms-auth-callback.test.ts`. The static `/api/cms-auth/callback` rewrite forwards GitHub's `code` as `oauth_code` to `/api/cms-auth/complete`, avoiding the SWA reserved query parameter.
+- Dashboard frontend loader and content editor tests (pure, no browser; Node's built-in runner with type stripping, Node 24): from `src/dashboard`, `pnpm run test:unit`. Single test: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/content/editor.test.ts`.
 - Dashboard API regression checks (dependency-free console harness): `dotnet run --project tests/dashboard-api`
 - Add `-- --azurite` to also verify real Table Storage queries against local Azurite.
 - API fixture export for browser smoke checks: append `-- --fixtures /tmp/liedertafel-insights-validation` (see `tests/dashboard-api/README.md`).
@@ -143,14 +142,14 @@ uses its generated Next.js/Biome conventions and local `AGENTS.md`.
 - Azure estate lives in resource group `RG-Liedertafel` (public Static Web App `liedertafel`, internal dashboard Static Web App `liedertafel-dashboard`).
 - Bicep templates under `infrastructure/`; deploy prompts run the workflow
   `.github/workflows/infra-deploy.yml` on changes to `infrastructure/**`.
-- CMS production settings use the separate `deploy-dashboard-config.yml` workflow,
+- Content editor production settings use the separate `deploy-dashboard-config.yml` workflow,
   gated on `main` and the `dashboard-prod` Environment. Its helper
-  `.github/scripts/deploy-dashboard-config.py` preserves non-CMS settings with
+  `.github/scripts/deploy-dashboard-config.py` preserves unrelated settings with
   secure parameters and verifies readback; never log raw settings/what-if errors.
   The helper and the regular infra deployment share the
   `liedertafel-static-sites-settings` concurrency group. Keep environment branch
   restrictions and its Azure OIDC trust configured before setting real secrets.
-  Compile with `az bicep build --file infrastructure/dashboard-cms.bicep --stdout`.
+  Compile with `az bicep build --file infrastructure/dashboard-config.bicep --stdout`.
 - Validate before deploying infrastructure changes:
   - `az bicep build --file infrastructure/main.bicep --stdout`
   - `az deployment group what-if --resource-group RG-Liedertafel --template-file infrastructure/main.bicep --parameters infrastructure/main.bicepparam`

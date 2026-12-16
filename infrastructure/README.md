@@ -1,14 +1,14 @@
-# Dashboard CMS configuration
+# Dashboard content configuration
 
-`dashboard-cms.bicep` manages the three production `CmsAuth__*` app settings of
+`dashboard-config.bicep` manages the two production `GitHubApp__*` app settings of
 the existing `liedertafel-dashboard` Static Web App in `RG-Liedertafel`.
 `.github/workflows/deploy-dashboard-config.yml` compiles and tests the change on
 pull requests, then deploys from `main` through the `dashboard-prod` GitHub
 Environment. It can also be run manually after updating a secret.
 
 The regular `infra-deploy.yml` still owns the resource topology and provisions
-`StorageConnection`. CMS settings have their own deployment so PR what-if and
-frontend builds do not need CMS credentials. Both production jobs share a
+`StorageConnection`. These settings have their own deployment so PR what-if and
+frontend builds do not need the private key. Both production jobs share a
 concurrency group to prevent competing app-settings writes.
 
 ## One-time setup
@@ -21,13 +21,12 @@ concurrency group to prevent competing app-settings writes.
    | Type | Name | Value |
    | --- | --- | --- |
    | Secret or variable | `CMS_GITHUB_CLIENT_ID` | GitHub App **Client ID**, not numeric App ID; a secret takes precedence |
-   | Secret | `CMS_GITHUB_CLIENT_SECRET` | OAuth **Client secret** from the same GitHub App |
+   | Secret | `CMS_GITHUB_APP_PRIVATE_KEY` | Complete PEM private key of the same GitHub App |
 
-   Generate the client secret under the GitHub App's settings. A downloaded
-   `.pem` is the App private key; it cannot replace the client secret in this
-   user OAuth flow. Personal access tokens and installation tokens are also
-   unsuitable. The deployment rejects PEMs, common token prefixes and accidental
-   whitespace/quotes. This validates the input shape, not its validity at GitHub.
+   Generate the private key under the GitHub App's settings. Client secrets and
+   access tokens are not used. The deployment rejects anything but a complete
+   PEM, and stores it base64 encoded. This validates the shape, not its validity
+   at GitHub.
 3. The Azure login uses the existing repository secrets `AZURE_CLIENT_ID`,
    `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. Add an **additional federated
    credential** to that Entra application for the GitHub Environment:
@@ -46,24 +45,21 @@ concurrency group to prevent competing app-settings writes.
    `main`. Missing configuration fails before Azure login; it never replaces
    live settings with empty strings. The production job is skipped on PRs and
    on manual runs targeting other branches.
-5. After success, start a fresh sign-in at
-   `https://dashboard.liedertafel-mining.at/cms/`. Azure readback verifies
-   deployment, but does not prove that GitHub accepts the OAuth credentials.
-
-The callback URL on the GitHub App remains
-`https://dashboard.liedertafel-mining.at/api/cms-auth/callback`.
+5. After success, save a small change at
+   `https://dashboard.liedertafel-mining.at/chronik` and check the commit author.
+   Azure readback verifies deployment, not that GitHub accepts the key.
 
 ## Settings ownership and rotation
 
-Allowed production origins are versioned in `dashboard-cms.bicep`. Only the
-client secret must live in GitHub Secrets; the client ID can be an environment
-secret or variable (the secret takes precedence when both exist).
-Neither value is embedded in the frontend build.
+The private key lives only in GitHub Secrets and the Azure app settings; the
+client ID can be an environment secret or variable (the secret takes precedence
+when both exist). Neither value is embedded in the frontend build. The retired
+`CmsAuth__*` settings of the former Sveltia relay are removed by this deployment.
 
 The helper reads a complete snapshot of existing Azure app settings and passes
-it as an `@secure()` object. Bicep overlays the three managed CMS keys with
+it as an `@secure()` object. Bicep overlays the two managed keys with
 `union`, preserving all other keys, including `StorageConnection`. The snapshot
-and client secret are passed in a private temporary parameter file, deleted on
+and private key are passed in a private temporary parameter file, deleted on
 success or failure. Azure stdout/stderr and what-if property values are not
 printed or uploaded. The helper accepts only a successful what-if with changes
 limited to the existing dashboard app-settings resource. For that exact resource,
@@ -76,18 +72,17 @@ deployment. It also checks for
 concurrent settings changes before applying and verifies every preserved value
 afterwards. Avoid manual portal edits while the configuration job is running.
 
-For rotation, generate another client secret on the same GitHub App, update
-`CMS_GITHUB_CLIENT_SECRET` in `dashboard-prod`, and manually rerun the workflow
-on `main`. Updating a GitHub secret alone does not trigger a workflow. Confirm
-a fresh CMS login before removing the old client secret in GitHub. Portal
-changes to the three managed keys are overwritten by the next configuration
+For rotation, generate another private key on the same GitHub App, update
+`CMS_GITHUB_APP_PRIVATE_KEY` in `dashboard-prod`, and manually rerun the workflow
+on `main`. Confirm a save in `/chronik` before deleting the old key in GitHub.
+Portal changes to the managed keys are overwritten by the next configuration
 deployment. PR environment settings and EasyAuth role mappings remain separate.
 
 ## Validation
 
 ```sh
 python3 -m unittest discover -s tests/infrastructure -v
-az bicep build --file infrastructure/dashboard-cms.bicep --stdout >/dev/null
+az bicep build --file infrastructure/dashboard-config.bicep --stdout >/dev/null
 ```
 
 The tests use only synthetic credentials and a stub Azure CLI. They cover

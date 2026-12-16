@@ -1,5 +1,6 @@
 """Exercise the deployment with synthetic settings and a stub Azure CLI."""
 
+import base64
 import contextlib
 import importlib.util
 import io
@@ -18,7 +19,8 @@ config = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(config)
 
 CLIENT = "Iv1.synthetic-client"
-SECRET = "synthetic-client-secret"
+PEM = "-----BEGIN RSA PRIVATE KEY-----\nc3ludGhldGlj\n-----END RSA PRIVATE KEY-----"
+SECRET = base64.b64encode((PEM + "\n").encode()).decode()
 SITE_ID = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/RG-Liedertafel/providers/Microsoft.Web/staticSites/liedertafel-dashboard"
 SETTING_ID = SITE_ID + "/config/appsettings"
 BEFORE = {
@@ -28,15 +30,11 @@ BEFORE = {
     "CmsAuth__GitHubClientSecret": "old-secret",
     "CmsAuth__AllowedOrigins": "old.example",
 }
-ORIGINS = ["dashboard.liedertafel-mining.at"]
-AFTER = BEFORE | {
-    "CmsAuth__GitHubClientId": CLIENT,
-    "CmsAuth__GitHubClientSecret": SECRET,
-    "CmsAuth__AllowedOrigins": ",".join(ORIGINS),
-}
+KEPT = {k: v for k, v in BEFORE.items() if not k.startswith("CmsAuth__")}
+AFTER = KEPT | {"GitHubApp__ClientId": CLIENT, "GitHubApp__PrivateKey": SECRET}
 ENV = {
     "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch",
-    "CMS_GITHUB_CLIENT_ID": CLIENT, "CMS_GITHUB_CLIENT_SECRET": SECRET,
+    "CMS_GITHUB_CLIENT_ID": CLIENT, "CMS_GITHUB_APP_PRIVATE_KEY": PEM,
 }
 
 
@@ -66,7 +64,7 @@ class AzureStub:
             self.parameters.append(json.loads(path.read_text())["parameters"])
         body = None
         if command[1:3] == ["bicep", "build"]:
-            body = {"parameters": {"cmsAllowedOrigins": {"defaultValue": ORIGINS}}}
+            body = {"parameters": {}}
         elif command[1:4] == ["staticwebapp", "appsettings", "list"]:
             assert "--environment-name" not in command  # production, never a PR build
             self.settings_reads += 1
@@ -109,18 +107,16 @@ class DeploymentTests(unittest.TestCase):
                 self.assertTrue(stub.deployed)
                 self.assertEqual(stub.settings_reads, 3)
                 self.assertEqual(stub.parameters[0], stub.parameters[1], "what-if and apply must use the same snapshot")
-                self.assertEqual(stub.parameters[0]["existingAppSettings"]["value"], BEFORE)
-                self.assertEqual(stub.parameters[0]["cmsGitHubClientSecret"]["value"], SECRET)
-                self.assertEqual(stub.parameters[0]["cmsGitHubClientId"]["value"], CLIENT)
+                self.assertEqual(stub.parameters[0]["existingAppSettings"]["value"], KEPT)
+                self.assertEqual(stub.parameters[0]["gitHubAppPrivateKey"]["value"], SECRET)
+                self.assertEqual(stub.parameters[0]["gitHubAppClientId"]["value"], CLIENT)
 
     def test_inputs_reject_missing_wrong_credential_types_and_untrusted_refs(self):
         cases = [
-            {"CMS_GITHUB_CLIENT_SECRET": ""}, {"CMS_GITHUB_CLIENT_ID": ""},
-            {"CMS_GITHUB_CLIENT_SECRET": "-----BEGIN RSA PRIVATE KEY-----\nsynthetic"},
-            {"CMS_GITHUB_CLIENT_SECRET": "ghp_synthetic"},
-            {"CMS_GITHUB_CLIENT_SECRET": "github_pat_synthetic"},
-            {"CMS_GITHUB_CLIENT_SECRET": " synthetic "},
-            {"CMS_GITHUB_CLIENT_SECRET": '"synthetic"'},
+            {"CMS_GITHUB_APP_PRIVATE_KEY": ""}, {"CMS_GITHUB_CLIENT_ID": ""},
+            {"CMS_GITHUB_APP_PRIVATE_KEY": "synthetic-client-secret"},
+            {"CMS_GITHUB_APP_PRIVATE_KEY": "ghp_synthetic"},
+            {"CMS_GITHUB_APP_PRIVATE_KEY": "-----BEGIN RSA PRIVATE KEY-----\nc3ludGhldGlj"},
             {"CMS_GITHUB_CLIENT_ID": "123456"}, {"CMS_GITHUB_CLIENT_ID": " Iv1.synthetic"},
             {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_EVENT_NAME": "pull_request"},
         ]
@@ -215,7 +211,12 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(self.run_deploy(stub), 1)
                 self.assertTrue(stub.deployed)
 
-    def test_readback_detects_wrong_credentials_origins_or_lost_settings(self):
+    def test_readback_detects_retired_settings_left_behind(self):
+        stub = AzureStub()
+        stub.after["properties"]["CmsAuth__GitHubClientSecret"] = "old-secret"
+        self.assertEqual(self.run_deploy(stub), 1)
+
+    def test_readback_detects_wrong_credentials_or_lost_settings(self):
         for key in AFTER:
             with self.subTest(key=key):
                 stub = AzureStub()
