@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import { createContent, deleteContent, listContent, readContent, updateContent } from "../../lib/content/api.ts";
 	import {
 		changes,
@@ -24,15 +25,15 @@
 	let editorKey = $state(0);
 	let busy = $state(false);
 	let error = $state("");
+	let markdown = $state<MarkdownEditor>();
 	let notice = $state("");
 
 	const definition = $derived(collections[collection]);
 	const dirty = $derived(draft !== null && isDirty(draft));
 	const outline = $derived(collection === "history-groups");
 
-	$effect(() => {
-		void show("history");
-	});
+	// Kein $effect: show() liest und schreibt Zustand und würde sich selbst erneut auslösen.
+	onMount(() => void show("history"));
 
 	function leaveAllowed() {
 		return !dirty || confirm("Ungespeicherte Änderungen verwerfen?");
@@ -82,6 +83,7 @@
 		event.preventDefault();
 		const current = draft;
 		if (!current) return;
+		markdown?.flush();
 		const problems = validate(definition.fields, current.fields);
 		if (problems.length) {
 			error = problems.join(" ");
@@ -135,7 +137,7 @@
 		{#key editorKey}
 			<ContentForm fields={definition.fields} bind:values={draft.fields} />
 			{#if !outline}
-				<MarkdownEditor bind:value={draft.body} images={collection === "history"} />
+				<MarkdownEditor bind:this={markdown} bind:value={draft.body} images={collection === "history"} />
 			{/if}
 		{/key}
 		<div class="actions">

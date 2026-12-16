@@ -26,6 +26,15 @@
 	let uploading = $state(false);
 	let error = $state("");
 
+	/** Übernimmt Eingaben, die der verzögert arbeitende Listener noch nicht gemeldet hat. */
+	let pending = () => {};
+	export const flush = () => pending();
+
+	function setMode(next: "wysiwyg" | "source") {
+		flush();
+		mode = next;
+	}
+
 	$effect(() => {
 		if (mode !== "wysiwyg" || !host) return;
 		const root = host;
@@ -40,7 +49,8 @@
 				ctx.set(rootCtx, root);
 				ctx.set(defaultValueCtx, toDisplayMarkdown(source));
 				ctx.get(listenerCtx).markdownUpdated((_, markdown) => {
-					if (ready) value = editedBody(source, baseline, markdown);
+					// Nach dem Abbau gehört `value` eventuell schon zu einem anderen Eintrag.
+					if (ready && !destroyed) value = editedBody(source, baseline, markdown);
 				});
 			})
 			.use(commonmark)
@@ -52,6 +62,7 @@
 				instance = editor = created;
 				baseline = created.action(getMarkdown());
 				ready = true;
+				pending = () => (value = editedBody(source, baseline, created.action(getMarkdown())));
 			})
 			.catch(() => {
 				error = "Der Editor konnte nicht geladen werden. Der Quelltext-Modus steht zur Verfügung.";
@@ -59,8 +70,7 @@
 			});
 		return () => {
 			destroyed = true;
-			// Noch nicht gemeldete Eingaben übernehmen (der Listener arbeitet verzögert).
-			if (instance) value = editedBody(source, baseline, instance.action(getMarkdown()));
+			pending = () => {};
 			editor = null;
 			instance?.destroy();
 		};
@@ -113,8 +123,8 @@
 </script>
 
 <div class="toggle-group" role="group" aria-label="Editor-Modus">
-	<button type="button" class:active={mode === "wysiwyg"} aria-pressed={mode === "wysiwyg"} onclick={() => (mode = "wysiwyg")}>Editor</button>
-	<button type="button" class:active={mode === "source"} aria-pressed={mode === "source"} onclick={() => (mode = "source")}>Quelltext</button>
+	<button type="button" class:active={mode === "wysiwyg"} aria-pressed={mode === "wysiwyg"} onclick={() => setMode("wysiwyg")}>Editor</button>
+	<button type="button" class:active={mode === "source"} aria-pressed={mode === "source"} onclick={() => setMode("source")}>Quelltext</button>
 </div>
 
 <div class="toolbar">
