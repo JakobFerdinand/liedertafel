@@ -19,6 +19,7 @@
 	import { untrack } from "svelte";
 	import { uploadImage } from "../../lib/content/api.ts";
 	import { editedBody, imageName, toDisplayMarkdown } from "../../lib/content/editor.ts";
+	import { shrinkImage } from "../../lib/content/image.ts";
 	import { icons } from "./icons.ts";
 
 	let { value = $bindable(), images = false }: { value: string; images?: boolean } = $props();
@@ -31,10 +32,21 @@
 	let textarea = $state<HTMLTextAreaElement>();
 	/** Das im Editor angetippte Bild. */
 	let selected = $state<{ pos: number; src: string; alt: string } | null>(null);
+	/** Ohne gesetzten Cursor kommt ein neues Bild ans Ende statt an den Anfang. */
+	let touched = false;
 
 	const imageSelection = prosePlugin(
 		() =>
 			new Plugin({
+				props: {
+					handlePaste: (_, event) => takeImage(event.clipboardData),
+					handleDrop: (target, event) => {
+						const at = target.posAtCoords({ left: event.clientX, top: event.clientY });
+						if (at) target.dispatch(target.state.tr.setSelection(TextSelection.near(target.state.doc.resolve(at.pos))));
+						return takeImage(event.dataTransfer);
+					},
+					handleDOMEvents: { focus: () => void (touched = true) },
+				},
 				view: () => ({
 					update: ({ state }) => {
 						const { selection } = state;
@@ -106,19 +118,30 @@
 	const view = (): EditorView | undefined => editor?.action((ctx) => ctx.get(editorViewCtx));
 	const displaySrc = (path: string) => toDisplayMarkdown(`](${path}`).slice(2);
 
-	/** Lädt die gewählte Datei hoch und übergibt Pfad und Beschreibungsvorschlag. */
-	async function upload(event: Event, apply: (path: string, alt: string) => void) {
+	function pick(event: Event, apply: (path: string, alt: string) => void) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = "";
-		if (!file) return;
+		if (file) void upload(file, apply);
+	}
+
+	/** Bild aus Zwischenablage oder Drag-and-drop übernehmen. */
+	function takeImage(data: DataTransfer | null): boolean {
+		const file = [...(data?.files ?? [])].find((entry) => entry.type.startsWith("image/"));
+		if (!images || !file) return false;
+		touched = true;
+		void upload(file, insertImage);
+		return true;
+	}
+
+	/** Lädt die Datei hoch und übergibt Pfad und Beschreibungsvorschlag. */
+	async function upload(original: File, apply: (path: string, alt: string) => void) {
+		if (uploading) return;
 		error = "";
-		if (file.size > 5 * 1024 * 1024) {
-			error = "Das Bild ist größer als 5 MB.";
-			return;
-		}
 		uploading = true;
 		try {
+			const file = await shrinkImage(original);
+			if (file.size > 5 * 1024 * 1024) throw new Error("Das Bild ist größer als 5 MB.");
 			const dataUrl = await new Promise<string>((resolve, reject) => {
 				const reader = new FileReader();
 				reader.onload = () => resolve(String(reader.result));
@@ -126,7 +149,7 @@
 				reader.readAsDataURL(file);
 			});
 			const { path } = await uploadImage(imageName(file.name), dataUrl.slice(dataUrl.indexOf(",") + 1));
-			apply(path, file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, ""));
+			apply(path, original.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, ""));
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : "Das Hochladen ist fehlgeschlagen.";
 		} finally {
@@ -146,10 +169,18 @@
 		const target = view();
 		if (!target) return;
 		const { schema, tr } = target.state;
+		if (!touched) tr.setSelection(TextSelection.atEnd(tr.doc));
 		// Ein markiertes Bild soll nicht überschrieben werden.
 		if (tr.selection instanceof NodeSelection) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to)));
 		const image = schema.nodes.image!.create({ src: displaySrc(path), alt });
-		target.dispatch(tr.replaceSelectionWith(schema.nodes.paragraph!.create(null, image)).scrollIntoView());
+		tr.replaceSelectionWith(schema.nodes.paragraph!.create(null, image));
+		// Am Ende des Textes eine leere Zeile anhängen, damit man darunter weiterschreiben kann.
+		const end = tr.selection.$to.after();
+		if (end >= tr.doc.content.size) {
+			tr.insert(end, schema.nodes.paragraph!.create());
+			tr.setSelection(TextSelection.create(tr.doc, end + 1));
+		}
+		target.dispatch(tr.scrollIntoView());
 	}
 
 	/** Ändert das Bild an `pos`, sofern dort noch dasselbe Bild steht. */
@@ -167,7 +198,7 @@
 	function replaceImage(event: Event) {
 		if (!selected) return;
 		const { pos, src } = selected;
-		void upload(event, (path) => updateImage(pos, src, { src: displaySrc(path) }));
+		pick(event, (path) => updateImage(pos, src, { src: displaySrc(path) }));
 	}
 
 	function removeImage() {
@@ -214,7 +245,7 @@
 	{#if images}
 		<label class="tool" title="Bild an der Cursorposition einfügen">
 			{@render icon(icons.image)}
-			<input class="hidden-input" type="file" aria-label="Bild an der Cursorposition einfügen" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading} onchange={(event) => upload(event, insertImage)} />
+			<input class="hidden-input" type="file" aria-label="Bild an der Cursorposition einfügen" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading} onchange={(event) => pick(event, insertImage)} />
 		</label>
 	{/if}
 </div>
@@ -253,6 +284,12 @@
 		gap: 0.4rem;
 		align-items: center;
 		margin-bottom: 0.5rem;
+		/* Bleibt beim Schreiben langer Texte erreichbar, auch am Handy. */
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		padding-block: 0.4rem;
+		background: var(--color-surface);
 	}
 
 	.tool,

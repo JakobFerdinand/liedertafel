@@ -116,10 +116,13 @@ export function fileName(collection: CollectionId, fields: Fields): string {
 	return `${date}_${slug(String(fields.title ?? ""))}.md`;
 }
 
-export function imageName(original: string): string {
+export function imageName(original: string, now = new Date()): string {
 	const dot = original.lastIndexOf(".");
 	const stem = transliterate(slug(dot > 0 ? original.slice(0, dot) : original)) || "bild";
-	return `${stem}${dot > 0 ? original.slice(dot).toLowerCase() : ""}`;
+	// Handys nennen Fotos oft alle gleich (z. B. image.jpg); ein Zeitstempel verhindert Konflikte.
+	const generic = /^(image|bild|photo|foto|img[-_]?\d*)$/.test(stem);
+	const stamp = generic ? `-${now.toISOString().replace(/\D/g, "").slice(0, 14)}` : "";
+	return `${stem}${stamp}${dot > 0 ? original.slice(dot).toLowerCase() : ""}`;
 }
 
 /** Neueste zuerst; Teildaten wie `1938` sortieren als Text richtig ein. */
@@ -134,7 +137,11 @@ const rawImages =
 
 /** Relative Bildpfade werden nur für die Anzeige im Editor auf GitHub umgebogen. */
 export const toDisplayMarkdown = (markdown: string) => markdown.replaceAll("](./img/", `](${rawImages}`);
-export const toStoredMarkdown = (markdown: string) => markdown.replaceAll(`](${rawImages}`, "](./img/");
+export const toStoredMarkdown = (markdown: string) => 
+	markdown
+		.replaceAll(`](${rawImages}`, "](./img/")
+		// Leere Absätze am Ende (z. B. hinter einem eingefügten Bild) nicht speichern.
+		.replace(/(?:\s*<br \/>)+\s*$/, "\n");
 
 /**
  * Der WYSIWYG-Editor normalisiert Markdown beim Laden. Solange nichts editiert wurde (Ausgabe

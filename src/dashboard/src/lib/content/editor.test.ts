@@ -53,6 +53,7 @@ test("new file names follow the existing conventions", () => {
 	);
 	assert.equal(fileName("events", { date: "2026-08-29", name: "Jubiläumsfest „120 Jahre“" }), "2026-08-29-jubilaeumsfest-120-jahre.md");
 	assert.equal(imageName("Gründung (1).JPG"), "gruendung-1.jpg");
+	assert.equal(imageName("image.jpg", new Date("2026-12-17T07:35:09Z")), "image-20261217073509.jpg");
 });
 
 test("entries are sorted newest first", () => {
@@ -67,5 +68,6 @@ test("image paths are rewritten for display only and untouched text stays as sto
 	const stored = "![Foto](./img/a.jpg)\n";
 	assert.equal(toStoredMarkdown(toDisplayMarkdown(stored)), stored);
 	assert.equal(editedBody("a\nb", "a b", "a b"), "a\nb");
+	assert.equal(toStoredMarkdown("Text\n\n<br />\n"), "Text\n");
 	assert.equal(editedBody("a", "a", toDisplayMarkdown(stored)), stored);
 });
