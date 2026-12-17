@@ -1,0 +1,12 @@
+---
+import DashboardLayout from "../layouts/DashboardLayout.astro";
+import PageViewStats from "../components/PageViewStats.svelte";
+
+const title = "Statistik – Liedertafel Mining 1906";
+---
+
+<DashboardLayout title={title}>
+	<h1>Besuchsstatistik</h1>
+	<p>Veränderungen erkennen und einzelne Sitzungen nachvollziehen.</p>
+	<PageViewStats client:only="svelte" />
+</DashboardLayout>

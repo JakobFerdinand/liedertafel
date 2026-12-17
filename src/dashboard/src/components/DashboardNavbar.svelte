@@ -4,11 +4,25 @@
 	let open = $state(false);
 	let path = $state("");
 
-	const links = [
-		{ href: "/", label: "Übersicht" },
-		{ href: "/sessions", label: "Sitzungen" },
-		{ href: "/geschichte", label: "Geschichte" },
-		{ href: "/termine", label: "Termine" },
+	const groups = [
+		{
+			id: "analyse",
+			label: "Analyse",
+			icon: "M5 20V10M12 20V4M19 20v-7",
+			links: [
+				{ href: "/statistik", label: "Statistik" },
+				{ href: "/sessions", label: "Sitzungen" },
+			],
+		},
+		{
+			id: "inhalt",
+			label: "Inhalt (CMS)",
+			icon: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
+			links: [
+				{ href: "/geschichte", label: "Geschichte" },
+				{ href: "/termine", label: "Termine" },
+			],
+		},
 	];
 
 	$effect(() => {
@@ -64,19 +78,30 @@
 			</svg>
 		</button>
 		<div id="navbar-menu" class="navbar-menu" class:open>
-			{#each links as link (link.href)}
-				<a href={link.href} aria-current={path === link.href ? "page" : undefined}>{link.label}</a>
+			<a href="/" aria-current={path === "/" ? "page" : undefined}>Start</a>
+			{#each groups as group (group.id)}
+				<div class="navbar-group navbar-group-{group.id}" role="group" aria-labelledby="navbar-group-{group.id}">
+					<span class="navbar-group-label" id="navbar-group-{group.id}">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={group.icon} /></svg>
+						{group.label}
+					</span>
+					{#each group.links as link (link.href)}
+						<a href={link.href} aria-current={path === link.href ? "page" : undefined}>{link.label}</a>
+					{/each}
+				</div>
 			{/each}
-			<a href="https://liedertafel.at" rel="noreferrer" target="_blank" onclick={() => (open = false)}>Zur Website</a>
-			{#if user}
-				<span class="navbar-user">
-					{#if user.avatar}
-						<img class="navbar-avatar" src={user.avatar} alt="" />
-					{/if}
-					{user.name}
-				</span>
-			{/if}
-			<a href="/.auth/logout">Abmelden</a>
+			<div class="navbar-account">
+				<a href="https://liedertafel.at" rel="noreferrer" target="_blank" onclick={() => (open = false)}>Zur Website</a>
+				{#if user}
+					<span class="navbar-user">
+						{#if user.avatar}
+							<img class="navbar-avatar" src={user.avatar} alt="" />
+						{/if}
+						{user.name}
+					</span>
+				{/if}
+				<a href="/.auth/logout">Abmelden</a>
+			</div>
 		</div>
 	</div>
 </nav>

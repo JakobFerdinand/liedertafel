@@ -5,6 +5,11 @@
 
 	const rows = (name: string) => (values[name] ?? []) as Fields[];
 
+	function heading(row: Fields, index: number) {
+		const title = typeof row.title === "string" ? row.title.trim() : "";
+		return title ? `Abschnitt ${index + 1}: ${title}` : `Abschnitt ${index + 1}`;
+	}
+
 	function setNumber(target: Fields, name: string, raw: string) {
 		target[name] = raw === "" ? null : Number(raw);
 	}
@@ -30,19 +35,26 @@
 
 {#each fields as field (field.name)}
 	{#if field.type === "list"}
-		<fieldset>
+		<fieldset class="blocks">
 			<legend>{field.label}</legend>
 			{#each rows(field.name) as row, index (index)}
-				<div class="row">
-					{#each (field.fields ?? []).filter((child) => child.editable !== false) as child (child.name)}
-						{@render input(child, row)}
-					{/each}
-					<button type="button" disabled={index === 0} onclick={() => move(field.name, index, -1)}>Nach oben</button>
-					<button type="button" disabled={index === rows(field.name).length - 1} onclick={() => move(field.name, index, 1)}>Nach unten</button>
-					<button type="button" onclick={() => (values[field.name] = rows(field.name).filter((_, i) => i !== index))}>Entfernen</button>
+				<div class="block" role="group" aria-label={`Abschnitt ${index + 1}`}>
+					<div class="block-header">
+						<p class="block-title">{heading(row, index)}</p>
+						<div class="block-actions">
+							<button type="button" disabled={index === 0} onclick={() => move(field.name, index, -1)}>Nach oben</button>
+							<button type="button" disabled={index === rows(field.name).length - 1} onclick={() => move(field.name, index, 1)}>Nach unten</button>
+							<button type="button" onclick={() => (values[field.name] = rows(field.name).filter((_, i) => i !== index))}>Entfernen</button>
+						</div>
+					</div>
+					<div class="block-fields">
+						{#each (field.fields ?? []).filter((child) => child.editable !== false) as child (child.name)}
+							{@render input(child, row)}
+						{/each}
+					</div>
 				</div>
 			{/each}
-			<button type="button" onclick={() => (values[field.name] = [...rows(field.name), {}])}>Abschnitt hinzufügen</button>
+			<button type="button" class="block-add" onclick={() => (values[field.name] = [...rows(field.name), {}])}>Abschnitt hinzufügen</button>
 		</fieldset>
 	{:else}
 		{@render input(field, values)}
@@ -50,16 +62,59 @@
 {/each}
 
 <style>
-	.row {
+	.blocks {
+		display: grid;
+		gap: 1rem;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	legend {
+		padding: 0;
+		margin-bottom: 0.75rem;
+		font-size: 1.1rem;
+		font-weight: 600;
+	}
+
+	.block {
+		display: grid;
+		gap: 0.75rem;
+		padding: 1rem 1.25rem;
+		border: 1px solid var(--color-border);
+		border-left: 4px solid var(--color-brand);
+		border-radius: 8px;
+		background: var(--color-surface);
+		box-shadow: 0 1px 3px rgba(44, 42, 40, 0.08);
+	}
+
+	.block-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+	}
+
+	.block-title {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	.block-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		align-items: end;
-		margin-bottom: 0.75rem;
 	}
 
-	fieldset {
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+	.block-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		gap: 0.75rem;
+	}
+
+	.block-add {
+		justify-self: start;
 	}
 </style>
