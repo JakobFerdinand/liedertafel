@@ -133,7 +133,7 @@
 {#if busy}<p role="status">Bitte warten …</p>{/if}
 
 {#if draft}
-	<form class="card" onsubmit={save}>
+	<form class:card={!outline} onsubmit={save}>
 		{#if !outline}
 			<button type="button" onclick={close}>Zurück zur Liste</button>
 			<h2>{draft.file ?? "Neuer Eintrag"}</h2>
