@@ -116,13 +116,22 @@ export function fileName(collection: CollectionId, fields: Fields): string {
 	return `${date}_${slug(String(fields.title ?? ""))}.md`;
 }
 
-export function imageName(original: string, now = new Date()): string {
+const fileSlug = (text: string) =>
+	transliterate(text.normalize("NFC").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue"))
+		.replace(/[^\p{L}\p{N}]+/gu, "-")
+		.replace(/^-+/, "")
+		.slice(0, 80)
+		.replace(/-+$/, "");
+
+/**
+ * Bisheriges Schema im Bildordner: `Eintragsdatum_Beschreibung.ext`. Ohne Beschreibung dient der
+ * Titel des Eintrags; `attempt` nummeriert gleichnamige Bilder durch.
+ */
+export function imageName(date: string, description: string, title: string, original: string, attempt = 1): string {
 	const dot = original.lastIndexOf(".");
-	const stem = transliterate(slug(dot > 0 ? original.slice(0, dot) : original)) || "bild";
-	// Handys nennen Fotos oft alle gleich (z. B. image.jpg); ein Zeitstempel verhindert Konflikte.
-	const generic = /^(image|bild|photo|foto|img[-_]?\d*)$/.test(stem);
-	const stamp = generic ? `-${now.toISOString().replace(/\D/g, "").slice(0, 14)}` : "";
-	return `${stem}${stamp}${dot > 0 ? original.slice(dot).toLowerCase() : ""}`;
+	const extension = dot > 0 ? original.slice(dot).toLowerCase() : "";
+	const stem = fileSlug(description) || fileSlug(title) || "Bild";
+	return `${date}_${stem}${attempt > 1 ? `-${attempt}` : ""}${extension}`;
 }
 
 /** Neueste zuerst; Teildaten wie `1938` sortieren als Text richtig ein. */

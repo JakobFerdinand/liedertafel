@@ -17,12 +17,17 @@
 	import { $prose as prosePlugin, callCommand, getMarkdown } from "@milkdown/kit/utils";
 	import "@milkdown/kit/prose/view/style/prosemirror.css";
 	import { untrack } from "svelte";
-	import { uploadImage } from "../../lib/content/api.ts";
+	import { ContentError, uploadImage } from "../../lib/content/api.ts";
 	import { editedBody, imageName, toDisplayMarkdown } from "../../lib/content/editor.ts";
 	import { shrinkImage } from "../../lib/content/image.ts";
 	import { icons } from "./icons.ts";
 
-	let { value = $bindable(), images = false }: { value: string; images?: boolean } = $props();
+	let {
+		value = $bindable(),
+		images = false,
+		date = "",
+		title = "",
+	}: { value: string; images?: boolean; date?: string; title?: string } = $props();
 
 	let mode = $state<"wysiwyg" | "source">("wysiwyg");
 	let host = $state<HTMLDivElement>();
@@ -30,6 +35,10 @@
 	let uploading = $state(false);
 	let error = $state("");
 	let textarea = $state<HTMLTextAreaElement>();
+	/** Gewählte Datei, die noch auf die Beschreibung und das Hochladen wartet. */
+	let chosen = $state.raw<{ file: File; apply: (path: string, alt: string) => void } | null>(null);
+	let description = $state("");
+	let dialog = $state<HTMLDialogElement>();
 	/** Das im Editor angetippte Bild. */
 	let selected = $state<{ pos: number; src: string; alt: string } | null>(null);
 	/** Ohne gesetzten Cursor kommt ein neues Bild ans Ende statt an den Anfang. */
@@ -122,7 +131,7 @@
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = "";
-		if (file) void upload(file, apply);
+		if (file) choose(file, apply);
 	}
 
 	/** Bild aus Zwischenablage oder Drag-and-drop übernehmen. */
@@ -130,17 +139,34 @@
 		const file = [...(data?.files ?? [])].find((entry) => entry.type.startsWith("image/"));
 		if (!images || !file) return false;
 		touched = true;
-		void upload(file, insertImage);
+		choose(file, insertImage);
 		return true;
 	}
 
-	/** Lädt die Datei hoch und übergibt Pfad und Beschreibungsvorschlag. */
-	async function upload(original: File, apply: (path: string, alt: string) => void) {
+	/** Fragt vor dem Hochladen nach der optionalen Beschreibung. */
+	function choose(file: File, apply: (path: string, alt: string) => void, known = "") {
 		if (uploading) return;
 		error = "";
+		if (!/^\d{4}(-\d{2}){0,2}$/.test(date)) {
+			error = "Bitte zuerst das Datum des Eintrags ausfüllen: Es steht am Anfang des Bildnamens.";
+			return;
+		}
+		description = known;
+		chosen = { file, apply };
+		dialog?.showModal();
+	}
+
+	async function upload(event: Event) {
+		event.preventDefault();
+		// Das Formular des Eintrags darf dadurch nicht gespeichert werden.
+		event.stopPropagation();
+		const current = chosen;
+		if (!current) return;
+		const text = description.trim();
+		dialog?.close();
 		uploading = true;
 		try {
-			const file = await shrinkImage(original);
+			const file = await shrinkImage(current.file);
 			if (file.size > 5 * 1024 * 1024) throw new Error("Das Bild ist größer als 5 MB.");
 			const dataUrl = await new Promise<string>((resolve, reject) => {
 				const reader = new FileReader();
@@ -148,12 +174,23 @@
 				reader.onerror = () => reject(new Error("Die Datei konnte nicht gelesen werden."));
 				reader.readAsDataURL(file);
 			});
-			const { path } = await uploadImage(imageName(file.name), dataUrl.slice(dataUrl.indexOf(",") + 1));
-			apply(path, original.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, ""));
+			const path = await store(text, file.name, dataUrl.slice(dataUrl.indexOf(",") + 1));
+			current.apply(path, (text || title).replace(/[[\]]/g, ""));
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : "Das Hochladen ist fehlgeschlagen.";
 		} finally {
 			uploading = false;
+		}
+	}
+
+	/** Ist der Name schon vergeben, wird durchnummeriert. */
+	async function store(text: string, original: string, base64: string): Promise<string> {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return (await uploadImage(imageName(date, text, title, original, attempt), base64)).path;
+			} catch (cause) {
+				if (!(cause instanceof ContentError && cause.status === 409) || attempt >= 20) throw cause;
+			}
 		}
 	}
 
@@ -197,8 +234,11 @@
 
 	function replaceImage(event: Event) {
 		if (!selected) return;
-		const { pos, src } = selected;
-		pick(event, (path) => updateImage(pos, src, { src: displaySrc(path) }));
+		const { pos, src, alt } = selected;
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = "";
+		if (file) choose(file, (path, text) => updateImage(pos, src, { src: displaySrc(path), alt: text }), alt);
 	}
 
 	function removeImage() {
@@ -271,6 +311,21 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
+{#if images}
+	<!-- Das Dialogfeld liegt im Eintragsformular, deshalb kein eigenes <form>. -->
+	<dialog bind:this={dialog}>
+		<label>
+			<span>Was ist zu sehen? (optional)</span>
+			<input type="text" bind:value={description} onkeydown={(event) => event.key === "Enter" && void upload(event)} />
+		</label>
+		<p>Dateiname: {imageName(date, description, title, "")}</p>
+		<div class="dialog-actions">
+			<button type="button" onclick={(event) => void upload(event)}>Hochladen</button>
+			<button type="button" onclick={() => dialog?.close()}>Abbrechen</button>
+		</div>
+	</dialog>
+{/if}
+
 {#if mode === "wysiwyg"}
 	<div class="surface" bind:this={host}></div>
 {:else}
@@ -333,6 +388,27 @@
 
 	label:focus-within {
 		outline: 3px solid var(--color-brand);
+	}
+
+	dialog {
+		width: min(28rem, calc(100vw - 2rem));
+		border: 1px solid var(--color-border);
+		border-radius: 8px;
+		padding: 1.25rem;
+	}
+
+	dialog input {
+		width: 100%;
+	}
+
+	dialog p {
+		overflow-wrap: anywhere;
+		color: var(--color-text-muted);
+	}
+
+	.dialog-actions {
+		display: flex;
+		gap: 0.75rem;
 	}
 
 	.image-panel {

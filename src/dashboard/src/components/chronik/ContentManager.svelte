@@ -137,7 +137,7 @@
 		{#key editorKey}
 			<ContentForm fields={definition.fields} bind:values={draft.fields} />
 			{#if !outline}
-				<MarkdownEditor bind:this={markdown} bind:value={draft.body} images={collection === "history"} />
+				<MarkdownEditor bind:this={markdown} bind:value={draft.body} images={collection === "history"} date={String(draft.fields.date ?? "")} title={String(draft.fields.title ?? "")} />
 			{/if}
 		{/key}
 		<div class="actions">

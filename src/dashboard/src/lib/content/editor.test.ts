@@ -52,8 +52,13 @@ test("new file names follow the existing conventions", () => {
 		"1935_eine-besondere-sängerhochzeit.md",
 	);
 	assert.equal(fileName("events", { date: "2026-08-29", name: "Jubiläumsfest „120 Jahre“" }), "2026-08-29-jubilaeumsfest-120-jahre.md");
-	assert.equal(imageName("Gründung (1).JPG"), "gruendung-1.jpg");
-	assert.equal(imageName("image.jpg", new Date("2026-12-17T07:35:09Z")), "image-20261217073509.jpg");
+});
+
+test("image names follow the existing scheme date_description", () => {
+	assert.equal(imageName("1955-10-07", "Vereinsfahne", "Fahnenweihe", "IMG_1.JPG"), "1955-10-07_Vereinsfahne.jpg");
+	assert.equal(imageName("1906", "Männer & Fahne", "T", "image.jpg"), "1906_Maenner-Fahne.jpg");
+	assert.equal(imageName("1927-06-26", "  ", "Das Burgfest", "image.png"), "1927-06-26_Das-Burgfest.png");
+	assert.equal(imageName("1927-06-26", "", "Das Burgfest", "image.png", 2), "1927-06-26_Das-Burgfest-2.png");
 });
 
 test("entries are sorted newest first", () => {
