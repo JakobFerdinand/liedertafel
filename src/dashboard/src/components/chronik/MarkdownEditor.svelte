@@ -13,7 +13,8 @@
 	} from "@milkdown/kit/preset/commonmark";
 	import { NodeSelection, Plugin, TextSelection } from "@milkdown/kit/prose/state";
 	import type { EditorView } from "@milkdown/kit/prose/view";
-	import { $prose, callCommand, getMarkdown } from "@milkdown/kit/utils";
+	// Svelte reserviert Namen mit `$`.
+	import { $prose as prosePlugin, callCommand, getMarkdown } from "@milkdown/kit/utils";
 	import "@milkdown/kit/prose/view/style/prosemirror.css";
 	import { untrack } from "svelte";
 	import { uploadImage } from "../../lib/content/api.ts";
@@ -31,7 +32,7 @@
 	/** Das im Editor angetippte Bild. */
 	let selected = $state<{ pos: number; src: string; alt: string } | null>(null);
 
-	const imageSelection = $prose(
+	const imageSelection = prosePlugin(
 		() =>
 			new Plugin({
 				view: () => ({
