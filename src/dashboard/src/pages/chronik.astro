@@ -4,7 +4,7 @@ import ContentManager from "../components/chronik/ContentManager.svelte";
 ---
 
 <DashboardLayout title="Chronik – Liedertafel Mining 1906">
-	<h1>Chronik und Termine</h1>
+	<h1>Chronik</h1>
 	<p>Speichern veröffentlicht direkt: Die Website baut sich danach automatisch neu.</p>
-	<ContentManager client:only="svelte" />
+	<ContentManager client:only="svelte" sections={["history", "history-groups"]} />
 </DashboardLayout>

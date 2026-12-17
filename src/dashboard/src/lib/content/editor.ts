@@ -8,6 +8,8 @@ export interface Field {
 	label: string;
 	type: string;
 	required: boolean;
+	/** false: kein Eingabefeld im Editor, ein gespeicherter Wert bleibt erhalten. */
+	editable?: boolean;
 	pattern?: string;
 	message?: string;
 	fields?: Field[];

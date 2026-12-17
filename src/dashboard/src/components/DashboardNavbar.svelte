@@ -8,6 +8,7 @@
 		{ href: "/", label: "Übersicht" },
 		{ href: "/sessions", label: "Sitzungen" },
 		{ href: "/chronik", label: "Chronik" },
+		{ href: "/termine", label: "Termine" },
 	];
 
 	$effect(() => {

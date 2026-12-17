@@ -10,11 +10,12 @@ pnpm install
 pnpm run dev
 ```
 
-## Chronik-Verwaltung (`/chronik`)
+## Chronik- und Termin-Verwaltung (`/chronik`, `/termine`)
 
-Redakteure bearbeiten unter `/chronik` die Geschichte-Einträge, die
-Chronik-Gliederung und die Termine der Website. Zugriff haben nur die Rollen
-`admin` und `collaborator`. `/cms/` und `/static-admin/` leiten dorthin weiter.
+Redakteure bearbeiten unter `/chronik` die Geschichte-Einträge und die
+Chronik-Gliederung, unter `/termine` die Termine der Website. Zugriff haben nur
+die Rollen `admin` und `collaborator`. `/cms/` und `/static-admin/` leiten auf
+`/chronik` weiter.
 
 Speichern committet in einem Schritt auf `main` von
 `JakobFerdinand/liedertafel`; die Website baut sich danach automatisch neu. Es
@@ -46,8 +47,8 @@ nicht eingerichtet ist, und kann nichts auf `main` schreiben.
 
 ### Redakteur-Workflow
 
-1. Im Dashboard anmelden und **Chronik** öffnen.
-2. Bereich wählen, Eintrag öffnen oder **Neuer Eintrag**.
+1. Im Dashboard anmelden und **Chronik** oder **Termine** öffnen.
+2. In der Chronik den Bereich wählen, Eintrag öffnen oder **Neuer Eintrag**.
 3. Felder ausfüllen und den Inhalt im Editor bearbeiten; **Quelltext** zeigt das
    Markdown direkt.
 4. Bilder: Cursor an die gewünschte Stelle setzen, Bild-Symbol antippen und

@@ -34,7 +34,7 @@
 			<legend>{field.label}</legend>
 			{#each rows(field.name) as row, index (index)}
 				<div class="row">
-					{#each field.fields ?? [] as child (child.name)}
+					{#each (field.fields ?? []).filter((child) => child.editable !== false) as child (child.name)}
 						{@render input(child, row)}
 					{/each}
 					<button type="button" disabled={index === 0} onclick={() => move(field.name, index, -1)}>Nach oben</button>
