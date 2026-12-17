@@ -16,10 +16,12 @@
 	import ContentForm from "./ContentForm.svelte";
 	import MarkdownEditor from "./MarkdownEditor.svelte";
 
-	const tabs = Object.keys(collections) as CollectionId[];
+	let { sections }: { sections: CollectionId[] } = $props();
+
 	const outlineFile = "geschichte.md";
 
-	let collection = $state<CollectionId>("history");
+	// svelte-ignore state_referenced_locally
+	let collection = $state<CollectionId>(sections[0]!);
 	let items = $state<ListItem[]>([]);
 	let draft = $state<Draft | null>(null);
 	let editorKey = $state(0);
@@ -33,7 +35,7 @@
 	const outline = $derived(collection === "history-groups");
 
 	// Kein $effect: show() liest und schreibt Zustand und würde sich selbst erneut auslösen.
-	onMount(() => void show("history"));
+	onMount(() => void show(collection));
 
 	function leaveAllowed() {
 		return !dirty || confirm("Ungespeicherte Änderungen verwerfen?");
@@ -118,11 +120,13 @@
 	}}
 />
 
-<div class="toggle-group" role="group" aria-label="Bereich">
-	{#each tabs as id (id)}
-		<button type="button" class:active={collection === id} aria-pressed={collection === id} onclick={() => selectTab(id)}>{collections[id].label}</button>
-	{/each}
-</div>
+{#if sections.length > 1}
+	<div class="toggle-group" role="group" aria-label="Bereich">
+		{#each sections as id (id)}
+			<button type="button" class:active={collection === id} aria-pressed={collection === id} onclick={() => selectTab(id)}>{collections[id].label}</button>
+		{/each}
+	</div>
+{/if}
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
@@ -152,7 +156,7 @@
 	<div class="table-scroll">
 		<table class="table">
 			<thead>
-				<tr><th>Datum</th><th>Titel</th></tr>
+				<tr><th>Datum</th><th>{collection === "events" ? "Name" : "Titel"}</th></tr>
 			</thead>
 			<tbody>
 				{#each items as item (item.file)}

@@ -46,7 +46,7 @@ concurrency group to prevent competing app-settings writes.
    live settings with empty strings. The production job is skipped on PRs and
    on manual runs targeting other branches.
 5. After success, save a small change at
-   `https://dashboard.liedertafel-mining.at/chronik` and check the commit author.
+   `https://dashboard.liedertafel-mining.at/geschichte` and check the commit author.
    Azure readback verifies deployment, not that GitHub accepts the key.
 
 ## Settings ownership and rotation
@@ -74,7 +74,7 @@ afterwards. Avoid manual portal edits while the configuration job is running.
 
 For rotation, generate another private key on the same GitHub App, update
 `CMS_GITHUB_APP_PRIVATE_KEY` in `dashboard-prod`, and manually rerun the workflow
-on `main`. Confirm a save in `/chronik` before deleting the old key in GitHub.
+on `main`. Confirm a save in `/geschichte` before deleting the old key in GitHub.
 Portal changes to the managed keys are overwritten by the next configuration
 deployment. PR environment settings and EasyAuth role mappings remain separate.
 

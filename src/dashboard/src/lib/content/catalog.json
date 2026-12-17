@@ -20,7 +20,7 @@
 				"fields": [
 					{ "name": "title", "label": "Titel", "type": "string", "required": true },
 					{ "name": "from", "label": "Von (Jahr)", "type": "integer", "required": true },
-					{ "name": "message", "label": "Nachricht", "type": "string", "required": false }
+					{ "name": "message", "label": "Nachricht", "type": "string", "required": false, "editable": false }
 				]
 			}
 		]

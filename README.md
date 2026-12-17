@@ -20,7 +20,7 @@ The Azure estate (static web apps `liedertafel` and `liedertafel-dashboard` in
 Bicep under `infrastructure/`. Infrastructure changes are deployed automatically by
 `.github/workflows/infra-deploy.yml`.
 
-The GitHub App credentials for the Chronik editor are deployed separately from the GitHub Environment
+The GitHub App credentials for the content editor are deployed separately from the GitHub Environment
 `dashboard-prod` via Bicep. Setup and rotation:
 [infrastructure/README.md](infrastructure/README.md).
 

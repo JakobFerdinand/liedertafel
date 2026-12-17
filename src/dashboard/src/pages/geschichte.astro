@@ -1,0 +1,10 @@
+---
+import DashboardLayout from "../layouts/DashboardLayout.astro";
+import ContentManager from "../components/chronik/ContentManager.svelte";
+---
+
+<DashboardLayout title="Geschichte – Liedertafel Mining 1906">
+	<h1>Geschichte</h1>
+	<p>Speichern veröffentlicht direkt: Die Website baut sich danach automatisch neu.</p>
+	<ContentManager client:only="svelte" sections={["history", "history-groups"]} />
+</DashboardLayout>
