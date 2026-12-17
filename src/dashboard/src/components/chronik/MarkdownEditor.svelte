@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { Editor, defaultValueCtx, rootCtx } from "@milkdown/kit/core";
+	import { Editor, defaultValueCtx, editorViewCtx, rootCtx } from "@milkdown/kit/core";
 	import { history, redoCommand, undoCommand } from "@milkdown/kit/plugin/history";
 	import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 	import {
 		commonmark,
-		insertImageCommand,
 		toggleEmphasisCommand,
 		toggleStrongCommand,
 		turnIntoTextCommand,
@@ -12,11 +11,14 @@
 		wrapInHeadingCommand,
 		wrapInOrderedListCommand,
 	} from "@milkdown/kit/preset/commonmark";
-	import { callCommand, getMarkdown } from "@milkdown/kit/utils";
+	import { NodeSelection, Plugin, TextSelection } from "@milkdown/kit/prose/state";
+	import type { EditorView } from "@milkdown/kit/prose/view";
+	import { $prose, callCommand, getMarkdown } from "@milkdown/kit/utils";
 	import "@milkdown/kit/prose/view/style/prosemirror.css";
 	import { untrack } from "svelte";
 	import { uploadImage } from "../../lib/content/api.ts";
 	import { editedBody, imageName, toDisplayMarkdown } from "../../lib/content/editor.ts";
+	import { icons } from "./icons.ts";
 
 	let { value = $bindable(), images = false }: { value: string; images?: boolean } = $props();
 
@@ -25,6 +27,24 @@
 	let editor = $state.raw<Editor | null>(null);
 	let uploading = $state(false);
 	let error = $state("");
+	let textarea = $state<HTMLTextAreaElement>();
+	/** Das im Editor angetippte Bild. */
+	let selected = $state<{ pos: number; src: string; alt: string } | null>(null);
+
+	const imageSelection = $prose(
+		() =>
+			new Plugin({
+				view: () => ({
+					update: ({ state }) => {
+						const { selection } = state;
+						selected =
+							selection instanceof NodeSelection && selection.node.type.name === "image"
+								? { pos: selection.from, src: selection.node.attrs.src, alt: selection.node.attrs.alt ?? "" }
+								: null;
+					},
+				}),
+			}),
+	);
 
 	/** Übernimmt Eingaben, die der verzögert arbeitende Listener noch nicht gemeldet hat. */
 	let pending = () => {};
@@ -56,6 +76,7 @@
 			.use(commonmark)
 			.use(history)
 			.use(listener)
+			.use(imageSelection)
 			.create()
 			.then((created) => {
 				if (destroyed) return void created.destroy();
@@ -72,6 +93,7 @@
 			destroyed = true;
 			pending = () => {};
 			editor = null;
+			selected = null;
 			instance?.destroy();
 		};
 	});
@@ -80,7 +102,11 @@
 		editor?.action(callCommand(command.key as string, payload));
 	}
 
-	async function addImage(event: Event) {
+	const view = (): EditorView | undefined => editor?.action((ctx) => ctx.get(editorViewCtx));
+	const displaySrc = (path: string) => toDisplayMarkdown(`](${path}`).slice(2);
+
+	/** Lädt die gewählte Datei hoch und übergibt Pfad und Beschreibungsvorschlag. */
+	async function upload(event: Event, apply: (path: string, alt: string) => void) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = "";
@@ -99,9 +125,7 @@
 				reader.readAsDataURL(file);
 			});
 			const { path } = await uploadImage(imageName(file.name), dataUrl.slice(dataUrl.indexOf(",") + 1));
-			const alt = file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "");
-			if (mode === "source") value = `${value.trimEnd()}\n\n![${alt}](${path})\n`;
-			else run(insertImageCommand, { src: toDisplayMarkdown(`](${path}`).slice(2), alt });
+			apply(path, file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, ""));
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : "Das Hochladen ist fehlgeschlagen.";
 		} finally {
@@ -109,16 +133,65 @@
 		}
 	}
 
+	/** Fügt das Bild als eigenen Absatz an der Cursorposition ein. */
+	function insertImage(path: string, alt: string) {
+		if (mode === "source") {
+			const at = textarea?.selectionStart ?? value.length;
+			const before = value.slice(0, at).trimEnd();
+			const after = value.slice(at).trimStart();
+			value = [before, `![${alt}](${path})`, after].filter(Boolean).join("\n\n") + (after ? "" : "\n");
+			return;
+		}
+		const target = view();
+		if (!target) return;
+		const { schema, tr } = target.state;
+		// Ein markiertes Bild soll nicht überschrieben werden.
+		if (tr.selection instanceof NodeSelection) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to)));
+		const image = schema.nodes.image!.create({ src: displaySrc(path), alt });
+		target.dispatch(tr.replaceSelectionWith(schema.nodes.paragraph!.create(null, image)).scrollIntoView());
+	}
+
+	/** Ändert das Bild an `pos`, sofern dort noch dasselbe Bild steht. */
+	function updateImage(pos: number, src: string, attrs: { src?: string; alt?: string }) {
+		const target = view();
+		const node = target?.state.doc.nodeAt(pos);
+		if (!target || node?.type.name !== "image" || node.attrs.src !== src) {
+			error = "Das Bild wurde inzwischen verschoben. Bitte erneut antippen.";
+			return;
+		}
+		const tr = target.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs });
+		target.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)));
+	}
+
+	function replaceImage(event: Event) {
+		if (!selected) return;
+		const { pos, src } = selected;
+		void upload(event, (path) => updateImage(pos, src, { src: displaySrc(path) }));
+	}
+
+	function removeImage() {
+		const target = view();
+		if (!target || !selected) return;
+		const $pos = target.state.doc.resolve(selected.pos);
+		// Stand das Bild allein im Absatz, verschwindet der leere Absatz mit.
+		const alone = $pos.parent.type.name === "paragraph" && $pos.parent.childCount === 1 && $pos.node(-1).childCount > 1;
+		const tr = alone
+			? target.state.tr.delete($pos.before(), $pos.after())
+			: target.state.tr.delete(selected.pos, selected.pos + 1);
+		target.dispatch(tr);
+		target.focus();
+	}
+
 	const tools = [
-		{ label: "Überschrift", run: () => run(wrapInHeadingCommand, 2) },
-		{ label: "Zwischentitel", run: () => run(wrapInHeadingCommand, 3) },
-		{ label: "Absatz", run: () => run(turnIntoTextCommand) },
-		{ label: "Fett", run: () => run(toggleStrongCommand) },
-		{ label: "Kursiv", run: () => run(toggleEmphasisCommand) },
-		{ label: "Liste", run: () => run(wrapInBulletListCommand) },
-		{ label: "Nummerierung", run: () => run(wrapInOrderedListCommand) },
-		{ label: "Rückgängig", run: () => run(undoCommand) },
-		{ label: "Wiederholen", run: () => run(redoCommand) },
+		{ icon: icons.heading, label: "Überschrift", run: () => run(wrapInHeadingCommand, 2) },
+		{ icon: icons.subheading, label: "Zwischentitel", run: () => run(wrapInHeadingCommand, 3) },
+		{ icon: icons.paragraph, label: "Absatz", run: () => run(turnIntoTextCommand) },
+		{ icon: icons.bold, label: "Fett", run: () => run(toggleStrongCommand) },
+		{ icon: icons.italic, label: "Kursiv", run: () => run(toggleEmphasisCommand) },
+		{ icon: icons.bullets, label: "Liste", run: () => run(wrapInBulletListCommand) },
+		{ icon: icons.numbers, label: "Nummerierung", run: () => run(wrapInOrderedListCommand) },
+		{ icon: icons.undo, label: "Rückgängig", run: () => run(undoCommand) },
+		{ icon: icons.redo, label: "Wiederholen", run: () => run(redoCommand) },
 	];
 </script>
 
@@ -127,26 +200,49 @@
 	<button type="button" class:active={mode === "source"} aria-pressed={mode === "source"} onclick={() => setMode("source")}>Quelltext</button>
 </div>
 
+{#snippet icon(path: string)}
+	<svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
+{/snippet}
+
 <div class="toolbar">
 	{#if mode === "wysiwyg"}
 		{#each tools as tool (tool.label)}
-			<button type="button" disabled={!editor} onmousedown={(event) => event.preventDefault()} onclick={tool.run}>{tool.label}</button>
+			<button type="button" class="tool" title={tool.label} aria-label={tool.label} disabled={!editor} onmousedown={(event) => event.preventDefault()} onclick={tool.run}>{@render icon(tool.icon)}</button>
 		{/each}
 	{/if}
 	{#if images}
-		<label class="upload">
-			{uploading ? "Bild wird hochgeladen …" : "Bild hochladen"}
-			<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading} onchange={addImage} />
+		<label class="tool" title="Bild an der Cursorposition einfügen">
+			{@render icon(icons.image)}
+			<input class="hidden-input" type="file" aria-label="Bild an der Cursorposition einfügen" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading} onchange={(event) => upload(event, insertImage)} />
 		</label>
 	{/if}
 </div>
+
+{#if uploading}<p role="status">Bild wird hochgeladen …</p>{/if}
+
+{#if selected && mode === "wysiwyg"}
+	<fieldset class="image-panel">
+		<legend>Ausgewähltes Bild</legend>
+		<label>
+			<span>Beschreibung</span>
+			<input type="text" value={selected.alt} oninput={(event) => selected && updateImage(selected.pos, selected.src, { alt: event.currentTarget.value })} />
+		</label>
+		{#if images}
+			<label class="action">
+				Bild ersetzen
+				<input class="hidden-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading} onchange={replaceImage} />
+			</label>
+		{/if}
+		<button type="button" onclick={removeImage}>Bild entfernen</button>
+	</fieldset>
+{/if}
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if mode === "wysiwyg"}
 	<div class="surface" bind:this={host}></div>
 {:else}
-	<textarea bind:value rows="20" aria-label="Markdown-Quelltext"></textarea>
+	<textarea bind:this={textarea} bind:value rows="20" aria-label="Markdown-Quelltext"></textarea>
 {/if}
 
 <style>
@@ -156,6 +252,59 @@
 		gap: 0.4rem;
 		align-items: center;
 		margin-bottom: 0.5rem;
+	}
+
+	.tool,
+	.action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.5rem;
+		border: 1px solid var(--color-border);
+		border-radius: 5px;
+		background: var(--color-surface);
+		cursor: pointer;
+	}
+
+	button.tool,
+	label.tool {
+		width: 2.5rem;
+		padding: 0;
+	}
+
+	.action {
+		padding: 0.45rem 0.7rem;
+	}
+
+	.tool svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.hidden-input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
+
+	label:focus-within {
+		outline: 3px solid var(--color-brand);
+	}
+
+	.image-panel {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		align-items: end;
+		margin-bottom: 0.5rem;
+		border: 1px solid var(--color-border);
+		border-radius: 6px;
 	}
 
 	.surface,
@@ -184,5 +333,10 @@
 	.surface :global(img) {
 		max-width: 100%;
 		height: auto;
+		cursor: pointer;
+	}
+
+	.surface :global(img.ProseMirror-selectednode) {
+		outline: 3px solid var(--color-brand);
 	}
 </style>
