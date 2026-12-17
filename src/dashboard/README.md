@@ -10,6 +10,21 @@ pnpm install
 pnpm run dev
 ```
 
+## Seitenstruktur
+
+| Route | Bereich | Inhalt |
+| --- | --- | --- |
+| `/` | Start | Landing Page: „Auf einen Blick“ (Aufrufe der letzten 7 Tage, nächster Termin, Zahl der Geschichte-Einträge) und Einstieg in beide Bereiche |
+| `/statistik` | Analyse | Besuchsstatistik |
+| `/sessions` | Analyse | Sitzungen untersuchen |
+| `/geschichte` | Inhalt (CMS) | Geschichte-Einträge und Gliederung |
+| `/termine` | Inhalt (CMS) | Termine |
+
+Die Navigationsleiste trennt die Bereiche Analyse und Inhalt (CMS) in zwei
+beschriftete Gruppen. Das Favicon (`public/favicon.svg`, PNG-Fallbacks daneben)
+ist eine Lyra auf Vereinsrot und passt so auch bei 16 px; die Website nutzt das
+Wappen als Linienzeichnung.
+
 ## Chronik- und Termin-Verwaltung (`/geschichte`, `/termine`)
 
 Redakteure bearbeiten unter `/geschichte` die Geschichte-Einträge und die

@@ -1,0 +1,152 @@
+---
+import DashboardLayout from "../layouts/DashboardLayout.astro";
+import LandingGlance from "../components/landing/LandingGlance.svelte";
+
+const title = "Dashboard – Liedertafel Mining 1906";
+
+const areas = [
+	{
+		id: "analyse",
+		title: "Analyse",
+		intro: "Wie wird die Website genutzt?",
+		icon: "M5 20V10M12 20V4M19 20v-7",
+		links: [
+			{ href: "/statistik", title: "Besuchsstatistik", text: "Seitenaufrufe, Besucher, Herkunft und Geräte im Zeitvergleich." },
+			{ href: "/sessions", title: "Sitzungen", text: "Einzelne Besuche und die Abfolge ihrer Seitenaufrufe nachvollziehen." },
+		],
+	},
+	{
+		id: "inhalt",
+		title: "Inhalt (CMS)",
+		intro: "Was steht auf der Website?",
+		icon: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
+		links: [
+			{ href: "/geschichte", title: "Geschichte", text: "Einträge und Gliederung der Vereinsgeschichte bearbeiten." },
+			{ href: "/termine", title: "Termine", text: "Auftritte und Veranstaltungen der Website pflegen." },
+		],
+	},
+];
+---
+
+<DashboardLayout title={title}>
+	<h1>Willkommen im Dashboard</h1>
+	<p>Statistik und Inhalte der Website der Liedertafel Mining 1906 an einem Ort.</p>
+
+	<LandingGlance client:only="svelte" />
+
+	<div class="areas">
+		{
+			areas.map((area) => (
+				<section class={`area area-${area.id}`} aria-labelledby={`area-${area.id}`}>
+					<h2 id={`area-${area.id}`}>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d={area.icon} />
+						</svg>
+						{area.title}
+					</h2>
+					<p class="area-intro">{area.intro}</p>
+					<ul class="area-links">
+						{area.links.map((link) => (
+							<li>
+								<a class="card area-link" href={link.href}>
+									<span class="area-link-title">{link.title}</span>
+									<span class="area-link-text">{link.text}</span>
+								</a>
+							</li>
+						))}
+					</ul>
+				</section>
+			))
+		}
+	</div>
+
+	<p class="website-link">
+		<a href="https://liedertafel.at" rel="noreferrer" target="_blank">Zur öffentlichen Website</a>
+	</p>
+</DashboardLayout>
+
+<style>
+	.areas {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 1.5rem;
+		margin-top: 1.5rem;
+	}
+
+	@media (max-width: 720px) {
+		.areas {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.area {
+		padding: 1.25rem;
+		border-radius: 8px;
+		border-top: 4px solid var(--chart-path-2);
+		background: var(--color-accent-soft-2);
+	}
+
+	.area-inhalt {
+		border-top-color: var(--color-brand);
+		background: var(--color-accent-soft);
+	}
+
+	.area h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.25rem;
+	}
+
+	.area h2 svg {
+		width: 1.35rem;
+		height: 1.35rem;
+		fill: none;
+		stroke: var(--color-brand);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.area-intro {
+		margin: 0 0 1rem;
+		color: var(--color-text-muted);
+	}
+
+	.area-links {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.area-link {
+		display: grid;
+		gap: 0.25rem;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.area-link:hover {
+		border-color: var(--color-brand);
+	}
+
+	.area-link-title {
+		font-weight: 600;
+		color: var(--color-brand);
+	}
+
+	.area-link:hover .area-link-title {
+		text-decoration: underline;
+	}
+
+	.area-link-text {
+		font-size: 0.9rem;
+		color: var(--color-text-muted);
+	}
+
+	.website-link {
+		margin-top: 1.5rem;
+	}
+</style>
