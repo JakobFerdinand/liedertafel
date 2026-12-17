@@ -50,8 +50,12 @@ nicht eingerichtet ist, und kann nichts auf `main` schreiben.
 2. Bereich wählen, Eintrag öffnen oder **Neuer Eintrag**.
 3. Felder ausfüllen und den Inhalt im Editor bearbeiten; **Quelltext** zeigt das
    Markdown direkt.
-4. Bilder über **Bild hochladen** einfügen (JPG, PNG, GIF, WebP bis 5 MB). Das
-   Bild wird sofort committet, auch wenn der Eintrag nicht gespeichert wird.
+4. Bilder: Cursor an die gewünschte Stelle setzen, Bild-Symbol antippen und
+   optional angeben, was zu sehen ist. Die Datei landet als
+   `Datum_Beschreibung.jpg` (ohne Beschreibung: Titel des Eintrags) in
+   `content/history/img`; gleichnamige werden durchnummeriert. Große Fotos werden
+   verkleinert. Ein vorhandenes Bild antippen, um es zu ändern, zu ersetzen oder
+   zu entfernen. Bilder werden sofort committet, auch ohne Speichern.
 5. **Speichern**. Die Website zeigt die Änderung wenige Minuten später.
 
 Nach einer Bearbeitung im Editor kann sich die Markdown-Schreibweise leicht

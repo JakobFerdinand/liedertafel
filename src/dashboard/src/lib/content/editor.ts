@@ -116,10 +116,22 @@ export function fileName(collection: CollectionId, fields: Fields): string {
 	return `${date}_${slug(String(fields.title ?? ""))}.md`;
 }
 
-export function imageName(original: string): string {
+const fileSlug = (text: string) =>
+	transliterate(text.normalize("NFC").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue"))
+		.replace(/[^\p{L}\p{N}]+/gu, "-")
+		.replace(/^-+/, "")
+		.slice(0, 80)
+		.replace(/-+$/, "");
+
+/**
+ * Bisheriges Schema im Bildordner: `Eintragsdatum_Beschreibung.ext`. Ohne Beschreibung dient der
+ * Titel des Eintrags; `attempt` nummeriert gleichnamige Bilder durch.
+ */
+export function imageName(date: string, description: string, title: string, original: string, attempt = 1): string {
 	const dot = original.lastIndexOf(".");
-	const stem = transliterate(slug(dot > 0 ? original.slice(0, dot) : original)) || "bild";
-	return `${stem}${dot > 0 ? original.slice(dot).toLowerCase() : ""}`;
+	const extension = dot > 0 ? original.slice(dot).toLowerCase() : "";
+	const stem = fileSlug(description) || fileSlug(title) || "Bild";
+	return `${date}_${stem}${attempt > 1 ? `-${attempt}` : ""}${extension}`;
 }
 
 /** Neueste zuerst; Teildaten wie `1938` sortieren als Text richtig ein. */
@@ -134,7 +146,11 @@ const rawImages =
 
 /** Relative Bildpfade werden nur für die Anzeige im Editor auf GitHub umgebogen. */
 export const toDisplayMarkdown = (markdown: string) => markdown.replaceAll("](./img/", `](${rawImages}`);
-export const toStoredMarkdown = (markdown: string) => markdown.replaceAll(`](${rawImages}`, "](./img/");
+export const toStoredMarkdown = (markdown: string) => 
+	markdown
+		.replaceAll(`](${rawImages}`, "](./img/")
+		// Leere Absätze am Ende (z. B. hinter einem eingefügten Bild) nicht speichern.
+		.replace(/(?:\s*<br \/>)+\s*$/, "\n");
 
 /**
  * Der WYSIWYG-Editor normalisiert Markdown beim Laden. Solange nichts editiert wurde (Ausgabe

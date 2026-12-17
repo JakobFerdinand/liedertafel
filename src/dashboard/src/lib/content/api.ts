@@ -1,6 +1,12 @@
 import type { CollectionId, ContentDocument, ListItem, Fields } from "./editor.ts";
 
-export class ContentError extends Error {}
+export class ContentError extends Error {
+	readonly status: number;
+	constructor(message: string, status = 0) {
+		super(message);
+		this.status = status;
+	}
+}
 
 async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> {
 	let response: Response;
@@ -20,6 +26,7 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
 	if (!response.ok || data === null)
 		throw new ContentError(
 			data?.error ?? "Die Anfrage ist fehlgeschlagen. Bitte die Seite neu laden und erneut anmelden.",
+			response.status,
 		);
 	return data as T;
 }
