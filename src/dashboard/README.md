@@ -14,8 +14,7 @@ pnpm run dev
 
 Redakteure bearbeiten unter `/geschichte` die Geschichte-Einträge und die
 Gliederung, unter `/termine` die Termine der Website. Zugriff haben nur
-die Rollen `admin` und `collaborator`. `/chronik`, `/cms/` und `/static-admin/`
-leiten auf `/geschichte` weiter.
+die Rollen `admin` und `collaborator`.
 
 Speichern committet in einem Schritt auf `main` von
 `JakobFerdinand/liedertafel`; die Website baut sich danach automatisch neu. Es
