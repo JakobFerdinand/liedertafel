@@ -7,7 +7,7 @@
 	const links = [
 		{ href: "/", label: "Übersicht" },
 		{ href: "/sessions", label: "Sitzungen" },
-		{ href: "/chronik", label: "Chronik" },
+		{ href: "/geschichte", label: "Geschichte" },
 		{ href: "/termine", label: "Termine" },
 	];
 

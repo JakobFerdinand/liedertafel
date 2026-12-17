@@ -1,26 +1,38 @@
 {
   "routes": [
     {
+      "route": "/chronik",
+      "redirect": "/geschichte/",
+      "statusCode": 301,
+      "allowedRoles": ["admin", "collaborator"]
+    },
+    {
+      "route": "/chronik/*",
+      "redirect": "/geschichte/",
+      "statusCode": 301,
+      "allowedRoles": ["admin", "collaborator"]
+    },
+    {
       "route": "/cms",
-      "redirect": "/chronik/",
+      "redirect": "/geschichte/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
     {
       "route": "/cms/*",
-      "redirect": "/chronik/",
+      "redirect": "/geschichte/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
     {
       "route": "/static-admin",
-      "redirect": "/chronik/",
+      "redirect": "/geschichte/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
     {
       "route": "/static-admin/*",
-      "redirect": "/chronik/",
+      "redirect": "/geschichte/",
       "statusCode": 301,
       "allowedRoles": ["admin", "collaborator"]
     },
