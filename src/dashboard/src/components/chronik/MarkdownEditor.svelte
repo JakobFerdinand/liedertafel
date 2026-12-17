@@ -173,11 +173,11 @@
 	function removeImage() {
 		const target = view();
 		if (!target || !selected) return;
-		const $pos = target.state.doc.resolve(selected.pos);
+		const resolved = target.state.doc.resolve(selected.pos);
 		// Stand das Bild allein im Absatz, verschwindet der leere Absatz mit.
-		const alone = $pos.parent.type.name === "paragraph" && $pos.parent.childCount === 1 && $pos.node(-1).childCount > 1;
+		const alone = resolved.parent.type.name === "paragraph" && resolved.parent.childCount === 1 && resolved.node(-1).childCount > 1;
 		const tr = alone
-			? target.state.tr.delete($pos.before(), $pos.after())
+			? target.state.tr.delete(resolved.before(), resolved.after())
 			: target.state.tr.delete(selected.pos, selected.pos + 1);
 		target.dispatch(tr);
 		target.focus();
