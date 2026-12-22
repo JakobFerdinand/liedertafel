@@ -1,6 +1,18 @@
 {
   "routes": [
     {
+      "route": "/manifest.webmanifest",
+      "allowedRoles": ["anonymous"]
+    },
+    {
+      "route": "/icons/*",
+      "allowedRoles": ["anonymous"]
+    },
+    {
+      "route": "/apple-touch-icon.png",
+      "allowedRoles": ["anonymous"]
+    },
+    {
       "route": "/api/*",
       "allowedRoles": [
         "admin",
