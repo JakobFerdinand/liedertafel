@@ -1,6 +1,12 @@
 {
   "routes": [
     {
+      "route": "/",
+      "redirect": "/geschichte/",
+      "statusCode": 302,
+      "allowedRoles": ["admin", "collaborator"]
+    },
+    {
       "route": "/manifest.webmanifest",
       "allowedRoles": ["anonymous"]
     },

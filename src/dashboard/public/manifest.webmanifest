@@ -2,7 +2,7 @@
   "name": "Dashboard – Liedertafel Mining 1906",
   "short_name": "Dashboard",
   "lang": "de",
-  "start_url": "/",
+  "start_url": "/geschichte/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f5f3ef",
