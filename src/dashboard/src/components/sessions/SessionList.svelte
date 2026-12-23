@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { SessionResponse } from "../../lib/api-client";
+	import { detailLink } from "../../lib/sessions-navigation";
 	import { number, timestamp } from "../../lib/format";
 	let { data, params, loading, onnext }: { data: SessionResponse; params: URLSearchParams; loading: boolean; onnext: () => void } = $props();
-	function detailLink(ref: string) { const query = new URLSearchParams(params); query.set("session", ref); return `/sessions?${query}`; }
 </script>
 <section class="section" aria-labelledby="sessions-list-heading">
 	<h2 id="sessions-list-heading">Beobachtete Sitzungen</h2>
@@ -15,7 +15,7 @@
 			<caption class="sr-only">Sitzungen nach letztem beobachteten Aufruf, neueste zuerst</caption>
 			<thead><tr><th>Sitzung</th><th>Erstes Ereignis</th><th>Letztes Ereignis</th><th>Aufrufe</th><th>Eindeutige Seiten</th><th>Einstiegsseite</th><th>Letzte Seite</th><th>Reloads</th><th>Gerät</th></tr></thead>
 			<tbody>{#each data.items as row}<tr>
-				<td><a href={detailLink(row.sessionRef)}>Details anzeigen <span>{row.sessionId}</span></a><small>Besucher: {row.visitorId}</small></td>
+				<td><a href={detailLink(params, row.sessionRef)}>Details anzeigen <span>{row.sessionId}</span></a><small>Besucher: {row.visitorId}</small></td>
 				<td>{timestamp(row.firstSeen)}</td><td>{timestamp(row.lastSeen)}</td><td>{number.format(row.viewCount)}</td><td>{number.format(row.distinctPathCount)}</td>
 				<td>{row.entryPath}</td><td>{row.lastPath}</td><td>{number.format(row.reloadCount)}</td><td>{row.deviceCategory}</td>
 			</tr>{/each}</tbody>
