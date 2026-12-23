@@ -14,9 +14,22 @@ export interface Field {
 	message?: string;
 	fields?: Field[];
 }
+/** Bildordner der Chronik; Pfade, Anzeige-Adresse und Größenlimit stehen nur im Katalog. */
+export interface ImageRules {
+	directory: string;
+	/** Pfadpräfix, wie ein Bild im Markdown gespeichert wird. */
+	stored: string;
+	/** Adresse, unter der der Editor ein gespeichertes Bild anzeigt. */
+	display: string;
+	maxBytes: number;
+}
 export interface Collection {
 	label: string;
 	directory: string;
+	/** Einzige Datei dieses Bereichs: wird nur bearbeitet, nie angelegt oder gelöscht. */
+	singleton?: string;
+	/** Bereiche mit Bildern im Eintrag. */
+	images?: ImageRules;
 	fields: Field[];
 }
 export interface ContentDocument {
@@ -143,14 +156,14 @@ export function sortItems(items: ListItem[]): ListItem[] {
 	);
 }
 
-const rawImages =
-	"https://raw.githubusercontent.com/JakobFerdinand/liedertafel/main/src/website/src/content/history/img/";
+export const imageRules: ImageRules = collections.history.images!;
 
 /** Relative Bildpfade werden nur für die Anzeige im Editor auf GitHub umgebogen. */
-export const toDisplayMarkdown = (markdown: string) => markdown.replaceAll("](./img/", `](${rawImages}`);
-export const toStoredMarkdown = (markdown: string) => 
+export const toDisplayMarkdown = (markdown: string) =>
+	markdown.replaceAll(`](${imageRules.stored}`, `](${imageRules.display}`);
+export const toStoredMarkdown = (markdown: string) =>
 	markdown
-		.replaceAll(`](${rawImages}`, "](./img/")
+		.replaceAll(`](${imageRules.display}`, `](${imageRules.stored}`)
 		// Leere Absätze am Ende (z. B. hinter einem eingefügten Bild) nicht speichern.
 		.replace(/(?:\s*<br \/>)+\s*$/, "\n");
 

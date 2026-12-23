@@ -39,7 +39,7 @@ Installation-Token der GitHub App.
 
 - Endpoint: `/api/content/{history|history-groups|events}/{datei?}` und
   `/api/content-images` (`src/dashboard-api/features/content`).
-- Feldkatalog: `src/lib/content/catalog.json`, einzige Quelle für UI und API.
+- Feldkatalog: `src/lib/content/catalog.json`, einzige Quelle für UI und API; er legt auch die Einzeldatei (`singleton`, die Gliederung) und den Bildordner (`images`) fest. Die Bearbeitungssitzung (Speichern, Verwerfen, Löschen) liegt in `src/lib/content/session.ts`, testbar über `in-memory-client.ts`.
   `catalog.test.ts` gleicht ihn mit `src/website/src/content.config.ts` ab.
 - Geschrieben werden nur geänderte Felder und ein geänderter Inhalt. Unbekannte
   Frontmatter-Felder und Dateinamen bleiben erhalten.

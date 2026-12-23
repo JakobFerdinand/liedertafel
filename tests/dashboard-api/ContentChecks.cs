@@ -75,6 +75,9 @@ static class ContentChecks
 		var groupsSaved = await Call("PUT", "history-groups", "geschichte.md", new { sha = groups.Body.GetProperty("sha").GetString(), fields = new { groups = new[] { new { title = "Anfang", from = 1897, color = "red" } } } });
 		check(groupsSaved.Status == HttpStatusCode.OK && repository.Text(groupsPath) == "---\ngroups:\n  - title: \"Anfang\"\n    from: 1897\n    color: \"red\"\n---\n", "outline entries keep unknown keys");
 		check((await Call("DELETE", "history-groups", "geschichte.md", new { sha = "x" })).Status == HttpStatusCode.MethodNotAllowed, "the outline cannot be deleted");
+		check((await Call("POST", "history-groups", null, new { file = "zweite.md", fields = new { groups = Array.Empty<object>() } })).Status == HttpStatusCode.MethodNotAllowed, "the outline cannot be created a second time");
+		check(ContentCatalog.Collections.Where(c => c.Value.Singleton != null).Select(c => (c.Key, c.Value.Singleton)).SequenceEqual([("history-groups", "geschichte.md")]), "the catalog declares the outline as the only singleton");
+		check(ContentCatalog.Images.Directory == "src/website/src/content/history/img" && ContentCatalog.Images.Stored == "./img/" && ContentCatalog.Images.MaxBytes == 5 * 1024 * 1024, "the catalog declares the image rules");
 
 		var upload = await Read(images.Run(Message("POST", new { name = "1906_foto.jpg", contentBase64 = Convert.ToBase64String([1, 2, 3]) }, "admin"), default));
 		check(upload.Status == HttpStatusCode.OK && upload.Body.GetProperty("path").GetString() == "./img/1906_foto.jpg" && repository.Files[$"{ContentImages.Directory}/1906_foto.jpg"].SequenceEqual(new byte[] { 1, 2, 3 }), "images are committed to the chronik image folder");

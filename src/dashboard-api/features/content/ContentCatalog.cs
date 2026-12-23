@@ -5,7 +5,10 @@ namespace DashboardApi.Features.Content;
 
 public sealed record CatalogField(string Name, string Label, string Type, bool Required, string? Pattern = null, string? Message = null, CatalogField[]? Fields = null);
 
-public sealed record CatalogCollection(string Label, string Directory, CatalogField[] Fields);
+public sealed record CatalogImages(string Directory, string Stored, string Display, int MaxBytes);
+
+/// <summary>Singleton: einzige Datei des Bereichs, die nur bearbeitet, nie angelegt oder gelöscht wird.</summary>
+public sealed record CatalogCollection(string Label, string Directory, CatalogField[] Fields, string? Singleton = null, CatalogImages? Images = null);
 
 /// <summary>
 /// Der Feldkatalog liegt nur einmal im Repository (src/dashboard/src/lib/content/catalog.json) und
@@ -14,6 +17,9 @@ public sealed record CatalogCollection(string Label, string Directory, CatalogFi
 public static class ContentCatalog
 {
 	public static readonly IReadOnlyDictionary<string, CatalogCollection> Collections = Load();
+
+	/// <summary>Der Bildordner der Chronik (der Bereich mit Bildern im Katalog).</summary>
+	public static CatalogImages Images => Collections.Values.Single(c => c.Images != null).Images!;
 
 	private static Dictionary<string, CatalogCollection> Load()
 	{

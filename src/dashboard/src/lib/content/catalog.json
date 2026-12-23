@@ -2,6 +2,12 @@
 	"history": {
 		"label": "Geschichte",
 		"directory": "src/website/src/content/history",
+		"images": {
+			"directory": "src/website/src/content/history/img",
+			"stored": "./img/",
+			"display": "https://raw.githubusercontent.com/JakobFerdinand/liedertafel/main/src/website/src/content/history/img/",
+			"maxBytes": 5242880
+		},
 		"fields": [
 			{ "name": "date", "label": "Datum", "type": "string", "required": true, "pattern": "^(\\d{4}|\\d{4}-\\d{2}|\\d{4}-\\d{2}-\\d{2})$", "message": "Datum muss im Format yyyy, yyyy-mm oder yyyy-mm-dd angegeben werden." },
 			{ "name": "title", "label": "Titel", "type": "string", "required": true },
@@ -11,6 +17,7 @@
 	"history-groups": {
 		"label": "Gliederung",
 		"directory": "src/website/src/content/history-groups",
+		"singleton": "geschichte.md",
 		"fields": [
 			{
 				"name": "groups",

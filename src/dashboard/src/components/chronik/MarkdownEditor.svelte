@@ -17,8 +17,9 @@
 	import { $prose as prosePlugin, callCommand, getMarkdown } from "@milkdown/kit/utils";
 	import "@milkdown/kit/prose/view/style/prosemirror.css";
 	import { untrack } from "svelte";
-	import { ContentError, uploadImage } from "../../lib/content/api.ts";
+	import { contentClient } from "../../lib/content/api.ts";
 	import { editedBody, imageName, toDisplayMarkdown } from "../../lib/content/editor.ts";
+	import { imageDateValid, storeImage } from "../../lib/content/session.ts";
 	import { shrinkImage } from "../../lib/content/image.ts";
 	import { icons } from "./icons.ts";
 
@@ -147,7 +148,7 @@
 	function choose(file: File, apply: (path: string, alt: string) => void, known = "") {
 		if (uploading) return;
 		error = "";
-		if (!/^\d{4}(-\d{2}){0,2}$/.test(date)) {
+		if (!imageDateValid(date)) {
 			error = "Bitte zuerst das Datum des Eintrags ausfüllen: Es steht am Anfang des Bildnamens.";
 			return;
 		}
@@ -167,30 +168,23 @@
 		uploading = true;
 		try {
 			const file = await shrinkImage(current.file);
-			if (file.size > 5 * 1024 * 1024) throw new Error("Das Bild ist größer als 5 MB.");
 			const dataUrl = await new Promise<string>((resolve, reject) => {
 				const reader = new FileReader();
 				reader.onload = () => resolve(String(reader.result));
 				reader.onerror = () => reject(new Error("Die Datei konnte nicht gelesen werden."));
 				reader.readAsDataURL(file);
 			});
-			const path = await store(text, file.name, dataUrl.slice(dataUrl.indexOf(",") + 1));
+			const path = await storeImage(
+				contentClient,
+				{ date, description: text, title, original: file.name },
+				dataUrl.slice(dataUrl.indexOf(",") + 1),
+				file.size,
+			);
 			current.apply(path, (text || title).replace(/[[\]]/g, ""));
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : "Das Hochladen ist fehlgeschlagen.";
 		} finally {
 			uploading = false;
-		}
-	}
-
-	/** Ist der Name schon vergeben, wird durchnummeriert. */
-	async function store(text: string, original: string, base64: string): Promise<string> {
-		for (let attempt = 1; ; attempt++) {
-			try {
-				return (await uploadImage(imageName(date, text, title, original, attempt), base64)).path;
-			} catch (cause) {
-				if (!(cause instanceof ContentError && cause.status === 409) || attempt >= 20) throw cause;
-			}
 		}
 	}
 

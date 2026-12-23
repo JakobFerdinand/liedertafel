@@ -155,14 +155,14 @@ public class Content(IContentRepository repository, ILogger<Content> logger)
 		if (ContentCatalog.Validate(definition.Fields, document.Fields()) is { } problem) throw new ContentException(problem, 422);
 	}
 
-	private static void RequireMutableList(string collection)
+	private static void RequireMutableList(CatalogCollection definition)
 	{
-		if (collection == "history-groups") throw new ContentException("Die Gliederung kann nur bearbeitet werden.", 405);
+		if (definition.Singleton != null) throw new ContentException("Die Gliederung kann nur bearbeitet werden.", 405);
 	}
 
 	private async Task<object> CreateAsync(HttpRequestData request, string collection, CatalogCollection definition, string login, CancellationToken ct)
 	{
-		RequireMutableList(collection);
+		RequireMutableList(definition);
 		var body = await ContentHttp.ReadJsonAsync(request, ct);
 		var file = ContentHttp.Text(body, "file") ?? throw new ContentException("Der Dateiname fehlt.");
 		var path = PathOf(definition, file);
@@ -197,7 +197,7 @@ public class Content(IContentRepository repository, ILogger<Content> logger)
 
 	private async Task<object> DeleteAsync(HttpRequestData request, string collection, CatalogCollection definition, string file, string login, CancellationToken ct)
 	{
-		RequireMutableList(collection);
+		RequireMutableList(definition);
 		var path = PathOf(definition, file);
 		var body = await ContentHttp.ReadJsonAsync(request, ct);
 		var expected = ContentHttp.Text(body, "sha") ?? throw new ContentException("Der erwartete Stand fehlt.");
@@ -213,8 +213,7 @@ public class Content(IContentRepository repository, ILogger<Content> logger)
 
 public class ContentImages(IContentRepository repository, ILogger<ContentImages> logger)
 {
-	private const int MaxBytes = 5 * 1024 * 1024;
-	public const string Directory = "src/website/src/content/history/img";
+	public static string Directory => ContentCatalog.Images.Directory;
 
 	[Function("content-images")]
 	public Task<HttpResponseData> Run(
@@ -229,13 +228,13 @@ public class ContentImages(IContentRepository repository, ILogger<ContentImages>
 		try { bytes = Convert.FromBase64String(ContentHttp.Text(body, "contentBase64") ?? ""); }
 		catch (FormatException) { throw new ContentException("Das Bild wurde nicht korrekt übertragen."); }
 		if (bytes.Length == 0) throw new ContentException("Das Bild ist leer.");
-		if (bytes.Length > MaxBytes) throw new ContentException("Das Bild ist größer als 5 MB.", 413);
+		if (bytes.Length > ContentCatalog.Images.MaxBytes) throw new ContentException("Das Bild ist größer als 5 MB.", 413);
 		var path = $"{Directory}/{name}";
 		if (await repository.GetAsync(path, cancellationToken) != null)
 			throw new ContentException("Ein Bild mit diesem Namen existiert bereits. Bitte die Datei umbenennen.", 409);
 		var author = await repository.ResolveAuthorAsync(login, cancellationToken);
 		await repository.PutAsync(path, bytes, null, $"docs(content): add image {name}", author, cancellationToken);
 		logger.LogInformation("Bild {Path} von {User} hochgeladen.", path, login);
-		return new { path = $"./img/{name}" };
+		return new { path = $"{ContentCatalog.Images.Stored}{name}" };
 	}, cancellationToken);
 }

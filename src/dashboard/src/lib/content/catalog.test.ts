@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { collections, type Field } from "./editor.ts";
+import { collections, imageRules, type Field } from "./editor.ts";
 
 // content.config.ts wird mit einem aufzeichnenden Zod-Ersatz ausgewertet: ohne Website-Abhängigkeiten.
 type Shape = { type: string; isOptional?: boolean; pattern?: string; shape?: Record<string, Shape>; item?: Shape };
@@ -62,4 +63,18 @@ test("field catalog matches the website schema", () => {
 		assert.deepEqual(fromCatalog(collection.fields), describe(schema[name].schema.shape), id);
 		assert.equal(collection.directory, `src/website/${schema[name].loader.base.replace("./", "")}`, id);
 	}
+});
+
+const website = (path: string) => new URL(`../../../../../${path}`, import.meta.url);
+
+test("singleton and image rules point at real website paths", () => {
+	const singletons = Object.entries(collections).filter(([, collection]) => collection.singleton);
+	assert.deepEqual(singletons.map(([id]) => id), ["history-groups"]);
+	for (const [, collection] of singletons)
+		assert.ok(existsSync(website(`${collection.directory}/${collection.singleton}`)), "singleton file exists");
+	const withImages = Object.entries(collections).filter(([, collection]) => collection.images);
+	assert.deepEqual(withImages.map(([id]) => id), ["history"]);
+	assert.ok(existsSync(website(imageRules.directory)), "image folder exists");
+	assert.ok(imageRules.display.includes(imageRules.directory), "display address serves the image folder");
+	assert.ok(imageRules.stored.startsWith("./") && imageRules.stored.endsWith("/"));
 });

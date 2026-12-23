@@ -49,3 +49,27 @@ export const deleteContent = (collection: CollectionId, file: string, sha: strin
 	call<{ deleted: string }>(url(collection, file), "DELETE", { sha });
 export const uploadImage = (name: string, contentBase64: string) =>
 	call<{ path: string }>("/api/content-images", "POST", { name, contentBase64 });
+
+/** Die Schnittstelle zum Inhalts-Backend; Tests setzen einen In-Memory-Ersatz ein. */
+export interface ContentClient {
+	list(collection: CollectionId): Promise<ListItem[]>;
+	read(collection: CollectionId, file: string): Promise<ContentDocument>;
+	create(collection: CollectionId, file: string, fields: Fields, body?: string): Promise<ContentDocument>;
+	update(
+		collection: CollectionId,
+		file: string,
+		sha: string,
+		change: { fields: Fields; body?: string },
+	): Promise<ContentDocument>;
+	remove(collection: CollectionId, file: string, sha: string): Promise<unknown>;
+	uploadImage(name: string, contentBase64: string): Promise<{ path: string }>;
+}
+
+export const contentClient: ContentClient = {
+	list: listContent,
+	read: readContent,
+	create: createContent,
+	update: updateContent,
+	remove: deleteContent,
+	uploadImage,
+};
