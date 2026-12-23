@@ -14,6 +14,9 @@
 		target[name] = raw === "" ? null : Number(raw);
 	}
 
+	// Die Datumsauswahl kennt nur ganze Daten; `1938` oder `1986-05` bleiben bis zur Auswahl erhalten.
+	const isFullDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
 	function move(name: string, index: number, offset: number) {
 		const next = [...rows(name)];
 		const [row] = next.splice(index, 1);
@@ -27,6 +30,12 @@
 		<span>{field.label}{field.required ? " *" : ""}</span>
 		{#if field.type === "integer"}
 			<input type="number" step="1" value={target[field.name] ?? ""} oninput={(event) => setNumber(target, field.name, event.currentTarget.value)} />
+		{:else if field.input === "date"}
+			{@const date = String(target[field.name] ?? "")}
+			<input type="date" value={isFullDate(date) ? date : ""} oninput={(event) => (target[field.name] = event.currentTarget.value)} />
+			{#if date && !isFullDate(date)}
+				<small>Gespeichert: {date}. Bleibt erhalten, solange kein Datum gewählt wird.</small>
+			{/if}
 		{:else}
 			<input type="text" value={String(target[field.name] ?? "")} oninput={(event) => (target[field.name] = event.currentTarget.value)} />
 		{/if}

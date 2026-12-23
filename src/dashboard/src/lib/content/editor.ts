@@ -10,6 +10,8 @@ export interface Field {
 	required: boolean;
 	/** false: kein Eingabefeld im Editor, ein gespeicherter Wert bleibt erhalten. */
 	editable?: boolean;
+	/** "date": Datumsauswahl statt Textfeld; der Wert bleibt ein String yyyy-mm-dd. */
+	input?: string;
 	pattern?: string;
 	message?: string;
 	fields?: Field[];
