@@ -1,0 +1,34 @@
+{
+  "range": {
+    "start": "2026-12-17",
+    "end": "2026-12-23",
+    "timezone": "Europe/Vienna"
+  },
+  "generatedAt": "2026-12-23T21:11:44.1320297\u002B00:00",
+  "sessionRef": "b17103b9ddec897c1de92e14891db8fed4b243ab320ba3667313017cd7b25c5e",
+  "sessionId": "session-\u2026",
+  "visitorId": "visitor-\u2026",
+  "truncated": false,
+  "possiblyTruncatedStart": true,
+  "possiblyTruncatedEnd": true,
+  "events": [
+    {
+      "path": "/first",
+      "referrerHost": null,
+      "navigationType": "unknown",
+      "viewportWidth": 0,
+      "deviceCategory": "Unbekannt",
+      "observedAt": "2026-12-16T23:01:00\u002B00:00",
+      "gapSeconds": null
+    },
+    {
+      "path": "/last",
+      "referrerHost": "example.com",
+      "navigationType": "reload",
+      "viewportWidth": 1200,
+      "deviceCategory": "Laptop",
+      "observedAt": "2026-12-23T22:59:00\u002B00:00",
+      "gapSeconds": 604680
+    }
+  ]
+}

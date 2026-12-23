@@ -1,4 +1,5 @@
-import { get, isSessionDetail, isSessions, type SessionDetail, type SessionResponse } from "./api-client.ts";
+import { get } from "./api-client.ts";
+import { isSessionDetail, isSessions, type SessionDetail, type SessionResponse } from "./contract.ts";
 import { rangeError, rangeParams, type RangeState } from "./date-range.ts";
 import { createLoader, type Loader, type LoaderWindow } from "./loader.ts";
 

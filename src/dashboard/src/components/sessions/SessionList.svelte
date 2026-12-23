@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SessionResponse } from "../../lib/api-client";
+	import type { SessionResponse } from "../../lib/contract";
 	import { detailLink } from "../../lib/sessions-navigation";
 	import { number, timestamp } from "../../lib/format";
 	let { data, params, loading, onnext }: { data: SessionResponse; params: URLSearchParams; loading: boolean; onnext: () => void } = $props();

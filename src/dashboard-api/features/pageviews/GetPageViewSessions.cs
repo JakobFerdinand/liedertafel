@@ -34,8 +34,6 @@ public sealed class SessionHandles(string secret)
 	public string Create(string id, InsightRange range) => Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { range.Start, range.End, id }))));
 }
 
-public sealed record SessionSummary(string SessionRef, string SessionId, string VisitorId, DateTimeOffset? FirstSeen, DateTimeOffset? LastSeen, int ViewCount, int DistinctPathCount, string EntryPath, string LastPath, int ReloadCount, string DeviceCategory, string[] OriginHosts, [property: JsonIgnore] string Position);
-
 public sealed class SessionSnapshots
 {
 	public sealed record Snapshot(string Id, string Query, SessionSummary[] Items, bool Truncated, int WithoutSessionId, DateTimeOffset GeneratedAt);
@@ -94,7 +92,7 @@ public class GetPageViewSessions(IInsightReader reader, SessionHandles handles, 
 		}
 		var remaining = position == null ? snapshot.Items : snapshot.Items.SkipWhile(s => s.Position != position).Skip(1);
 		var page = remaining.Take(limit + 1).ToArray();
-		return new { range = range.Metadata, snapshot.GeneratedAt, snapshot.Truncated, snapshot.WithoutSessionId, totalSessions = snapshot.Items.Length, items = page.Take(limit), nextCursor = page.Length > limit ? SessionSnapshots.Cursor(snapshot, page[limit - 1]) : null };
+		return new SessionPage(range.Metadata, snapshot.GeneratedAt, snapshot.Truncated, snapshot.WithoutSessionId, snapshot.Items.Length, page.Take(limit).ToArray(), page.Length > limit ? SessionSnapshots.Cursor(snapshot, page[limit - 1]) : null);
 	}, cancellationToken);
 
 	public SessionSummary Summarize(List<PageViewEntity> rows, InsightRange range)
@@ -119,17 +117,15 @@ public class GetPageViewSession(IInsightReader reader, SessionHandles handles)
 		var matching = scan.Rows.Where(r => !string.IsNullOrWhiteSpace(r.SessionId)).GroupBy(r => r.SessionId!, StringComparer.Ordinal).FirstOrDefault(g => handles.Create(g.Key, range) == sessionId);
 		var rows = InsightValues.Ordered(matching?.AsEnumerable() ?? []).ToList();
 		if (rows.Count == 0) throw new QueryException(scan.Truncated ? "Die Suche ist unvollständig. Bitte den Zeitraum verkleinern." : "Keine Sitzung in diesem Zeitraum gefunden.", scan.Truncated ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NotFound);
-		return new
-		{
-			range = range.Metadata,
-			sessionRef = sessionId,
-			sessionId = InsightValues.Mask(rows[0].SessionId),
-			visitorId = InsightValues.Mask(rows[0].VisitorId),
-			generatedAt = DateTimeOffset.UtcNow,
-			truncated = scan.Truncated,
-			possiblyTruncatedStart = scan.Truncated || InsightRange.LocalDate(rows[0].Timestamp!.Value) == range.Start,
-			possiblyTruncatedEnd = scan.Truncated || InsightRange.LocalDate(rows[^1].Timestamp!.Value) == range.End,
-			events = rows.Select((r, i) => new { path = InsightValues.Path(r), referrerHost = r.ReferrerHost, navigationType = InsightValues.Classified(r) ? r.NavigationType : "unknown", viewportWidth = r.ViewportWidth, deviceCategory = InsightValues.Device(r.ViewportWidth), observedAt = r.Timestamp, gapSeconds = i == 0 ? (double?)null : Math.Max(0, (r.Timestamp!.Value - rows[i - 1].Timestamp!.Value).TotalSeconds) }),
-		};
+		return new SessionDetail(
+			range.Metadata,
+			DateTimeOffset.UtcNow,
+			sessionId,
+			InsightValues.Mask(rows[0].SessionId),
+			InsightValues.Mask(rows[0].VisitorId),
+			scan.Truncated,
+			scan.Truncated || InsightRange.LocalDate(rows[0].Timestamp!.Value) == range.Start,
+			scan.Truncated || InsightRange.LocalDate(rows[^1].Timestamp!.Value) == range.End,
+			rows.Select((r, i) => new SessionEvent(InsightValues.Path(r), r.ReferrerHost, InsightValues.Classified(r) ? r.NavigationType! : "unknown", r.ViewportWidth, InsightValues.Device(r.ViewportWidth), r.Timestamp, i == 0 ? null : Math.Max(0, (r.Timestamp!.Value - rows[i - 1].Timestamp!.Value).TotalSeconds))).ToArray());
 	}, cancellationToken);
 }

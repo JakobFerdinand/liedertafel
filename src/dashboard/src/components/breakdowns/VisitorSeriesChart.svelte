@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Chart, Spline } from "layerchart";
 	import { scaleLinear } from "d3-scale";
-	import type { VisitorPoint } from "../../lib/api-client";
+	import type { VisitorPoint } from "../../lib/contract";
 	import { bucketRange, sessionLink, type RangeState } from "../../lib/date-range";
 	import { date, number } from "../../lib/format";
 	let { series, range }: { series: VisitorPoint[]; range: RangeState } = $props();

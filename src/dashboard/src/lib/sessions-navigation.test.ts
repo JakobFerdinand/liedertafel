@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiError, type SessionDetail, type SessionResponse } from "./api-client.ts";
+import { ApiError } from "./api-client.ts";
+import type { SessionDetail, SessionResponse } from "./contract.ts";
 import { addDays, today } from "./date-range.ts";
 import { createSessions, detailLink, type SessionsApi } from "./sessions-navigation.ts";
 

@@ -60,10 +60,10 @@ async Task<(HttpStatusCode Status, JsonElement Body, HttpResponseData Response)>
 var result = await Read(stats.Run(new Request($"stats?{query}"), default));
 Check(result.Status == HttpStatusCode.OK, "stats endpoint returns success");
 var wire = result.Body.GetProperty("current");
-Check(wire.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["classifiedViews", "deviceSeries", "devices", "originSeries", "origins", "pagesPerSession", "pathSeries", "range", "reloads", "series", "sessions", "topPaths", "total", "uniquePaths", "uniqueVisitors", "visitorSeries", "withoutSessionId"]), "stats wire format exposes the property names the dashboard client expects");
+Check(wire.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["classifiedViews", "devices", "origins", "pagesPerSession", "range", "reloads", "series", "sessions", "topPaths", "total", "uniquePaths", "uniqueVisitors", "visitorSeries", "withoutSessionId"]), "stats wire format exposes the property names the dashboard client expects");
 Check(wire.GetProperty("range").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["end", "start", "timezone"]) && wire.GetProperty("series")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["bucketStart", "count", "pagesPerSession", "partial", "reloads", "sessions", "uniquePaths", "uniqueVisitors"]), "stats wire format names range and series fields");
 Check(wire.GetProperty("topPaths")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["count", "path"]) && wire.GetProperty("devices")[0].GetProperty("device").GetString() == "Unbekannt" && wire.GetProperty("origins")[0].GetProperty("origin").GetString() == "example.com", "stats wire format names path, device and origin counts");
-Check(wire.GetProperty("pathSeries")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["bucketStart", "count", "partial", "path"]) && wire.GetProperty("deviceSeries")[0].TryGetProperty("device", out _) && wire.GetProperty("originSeries")[0].TryGetProperty("origin", out _) && wire.GetProperty("visitorSeries")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["bucketStart", "category", "count", "partial"]), "stats wire format names the segment and visitor series fields");
+Check(wire.GetProperty("visitorSeries")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).SequenceEqual(["bucketStart", "category", "count", "partial"]), "stats wire format names the visitor series fields");
 Check(wire.GetProperty("series")[0].GetProperty("bucketStart").GetString() == range.Start.ToString("yyyy-MM-dd") && wire.GetProperty("range").GetProperty("timezone").GetString() == "Europe/Vienna", "stats wire format writes dates as ISO strings");
 var current = InsightStatistics.Compute(rows, range, Granularity.Day);
 Check(current.Total == 4 && current.WithoutSessionId == 1, "stats includes missing session IDs visibly");
@@ -133,19 +133,14 @@ Check(uneven.Sessions == 3 && uneven.PagesPerSession == 2.7 && uneven.Series[0].
 var manyPaths = Enumerable.Range(1, 8).SelectMany(n => Enumerable.Range(0, 9 - n).Select(_ => View("s", $"/p{n}"))).Append(View("s", "")).ToList();
 var pathStats = InsightStatistics.Compute(manyPaths, range, Granularity.Day);
 Check(pathStats.UniquePaths == 9 && pathStats.TopPaths.Count == 9 && pathStats.TopPaths[0] == new PathCount("/p1", 8) && pathStats.TopPaths[7] == new PathCount("(unbekannt)", 1) && pathStats.TopPaths[8] == new PathCount("/p8", 1), "top paths rank by views, ties ordered, unknown path named");
-var firstDay = pathStats.PathSeries.Where(p => p.BucketStart == range.Start).ToList();
-Check(firstDay.Select(p => p.Path).SequenceEqual(["/p1", "/p2", "/p3", "/p4", "/p5", "/p6", InsightStatistics.Other]) && firstDay[^1].Count == 2 + 1 + 1 && pathStats.PathSeries.Count == 7 * 7, "path series keeps the top 6 paths and folds the rest into Übrige for every bucket");
-Check(pathStats.PathSeries.Sum(p => p.Count) == pathStats.Total, "path series accounts for every view exactly once");
 var manyOrigins = Enumerable.Range(1, 8).SelectMany(n => Enumerable.Range(0, 9 - n).Select(_ => View("s", "/", origin: $"o{n}.example"))).Concat([View("s", "/", origin: "www.liedertafel.at"), View("s", "/", origin: null), View("s", "/", origin: "O1.EXAMPLE ")]).ToList();
 var originStats = InsightStatistics.Compute(manyOrigins, range, Granularity.Day);
 Check(originStats.Origins.Select(o => o.Origin).SequenceEqual(["o1.example", "o2.example", "o3.example", "o4.example", "o5.example", "o6.example"]) && originStats.Origins[0].Count == 9, "origins list the top 6, normalised, without internal or missing hosts");
-Check(originStats.OriginSeries.Select(o => o.Origin).Distinct().SequenceEqual(["o1.example", "o2.example", "o3.example", "o4.example", "o5.example", "o6.example", InsightStatistics.Other]) && originStats.OriginSeries.Where(o => o.Origin == InsightStatistics.Other).Sum(o => o.Count) == 2 + 1, "origin series folds the rest into Übrige");
-Check(originStats.OriginSeries.Sum(o => o.Count) == originStats.Total - 2, "origin series leaves out views without an external origin");
 var visitors = InsightStatistics.Compute([View("s1", "/", "v1"), View("s2", "/", "v2"), View("s1", "/", "v1", day: 1), View("s3", "/", "v3", day: 1), View("s4", "/", "", day: 1)], range, Granularity.Day);
 Check(visitors.VisitorSeries.Where(v => v.BucketStart == range.Start).Select(v => (v.Category, v.Count)).SequenceEqual([(InsightStatistics.NewVisitors, 2), (InsightStatistics.ReturningVisitors, 0)]) && visitors.VisitorSeries.Where(v => v.BucketStart == range.Start.AddDays(1)).Select(v => (v.Category, v.Count)).SequenceEqual([(InsightStatistics.NewVisitors, 1), (InsightStatistics.ReturningVisitors, 1)]), "visitor series separates first-time from returning visitors within the range");
 var weekly = InsightStatistics.Compute([View("s1", "/", "v1", day: 0), View("s1", "/", "v1", day: 6)], range, Granularity.Week);
 Check(weekly.Series.All(p => p.BucketStart.DayOfWeek == DayOfWeek.Monday) && weekly.Series.Sum(p => p.Count) == 2 && weekly.Series.First().Partial && weekly.Series.Last().Partial, "weekly statistics bucket on Mondays and mark the cut-off edge weeks partial");
-Check(InsightStatistics.Compute([], range, Granularity.Day) is { Total: 0, Sessions: 0, PagesPerSession: 0, UniquePaths: 0 } empty && empty.Series.Count == 7 && empty.Devices.Count == InsightValues.Devices.Length && empty.PathSeries.All(p => p is { Path: InsightStatistics.Other, Count: 0 }), "empty ranges produce zero-filled series");
+Check(InsightStatistics.Compute([], range, Granularity.Day) is { Total: 0, Sessions: 0, PagesPerSession: 0, UniquePaths: 0 } empty && empty.Series.Count == 7 && empty.Devices.Count == InsightValues.Devices.Length, "empty ranges produce zero-filled series");
 Check(InsightStatistics.Compute(rows, range.Previous, Granularity.Day).Total == 0 && InsightStatistics.Compute(rows, range.Previous, Granularity.Day).Range.End == range.Start.AddDays(-1), "statistics only count the requested range");
 foreach (var invalid in new[] { "limit=101", "device=invalid", "hasReload=maybe", "minViews=0", "cursor=bad-token" })
 {
@@ -184,16 +179,37 @@ foreach (var day in new[] { spring, autumn })
 }
 await ContentChecks.RunAsync(Check);
 
-if (args.Contains("--fixtures"))
+// Wire contract: the committed fixtures in tests/dashboard-api/contract are what the dashboard's TypeScript guards
+// are tested with (src/dashboard/src/lib/contract.test.ts). The endpoints must produce exactly their shape.
+var contractDirectory = Path.Combine(ContractDirectory(), "contract");
+var produced = new Dictionary<string, JsonElement> { ["stats.json"] = result.Body, ["sessions.json"] = page1.Body, ["sessions-next.json"] = page2.Body, ["detail.json"] = timeline.Body };
+if (args.Contains("--update-contract"))
+	foreach (var (name, body) in produced) await File.WriteAllTextAsync(Path.Combine(contractDirectory, name), JsonSerializer.Serialize(body, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+foreach (var (name, body) in produced)
 {
-	var index = Array.IndexOf(args, "--fixtures");
-	var directory = index + 1 < args.Length ? args[index + 1] : throw new ArgumentException("--fixtures requires an output directory");
-	Directory.CreateDirectory(directory);
-	await File.WriteAllTextAsync(Path.Combine(directory, "stats.json"), result.Body.GetRawText());
-	await File.WriteAllTextAsync(Path.Combine(directory, "sessions.json"), page1.Body.GetRawText());
-	await File.WriteAllTextAsync(Path.Combine(directory, "sessions-next.json"), page2.Body.GetRawText());
-	await File.WriteAllTextAsync(Path.Combine(directory, "detail.json"), timeline.Body.GetRawText());
+	using var committed = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(contractDirectory, name)));
+	var mismatch = Mismatch(body, committed.RootElement, name);
+	Check(mismatch is null, $"endpoint output has the shape of committed contract fixture {name}" + (mismatch is null ? "" : ": " + mismatch));
 }
+
+// Same keys and JSON value kinds. Null matches anything and empty arrays are skipped, since a fixture shows one filled example.
+static string? Mismatch(JsonElement actual, JsonElement expected, string path)
+{
+	if (actual.ValueKind == JsonValueKind.Null || expected.ValueKind == JsonValueKind.Null) return null;
+	var kind = (JsonElement e) => e.ValueKind is JsonValueKind.True or JsonValueKind.False ? JsonValueKind.True : e.ValueKind;
+	if (kind(actual) != kind(expected)) return $"{path} is {actual.ValueKind}, fixture has {expected.ValueKind}";
+	if (actual.ValueKind == JsonValueKind.Object)
+	{
+		var names = actual.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
+		var fixtureNames = expected.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
+		if (!names.SequenceEqual(fixtureNames)) return $"{path} has keys [{string.Join(",", names)}], fixture has [{string.Join(",", fixtureNames)}]";
+		return names.Select(n => Mismatch(actual.GetProperty(n), expected.GetProperty(n), $"{path}.{n}")).FirstOrDefault(m => m is not null);
+	}
+	if (actual.ValueKind == JsonValueKind.Array && actual.GetArrayLength() > 0 && expected.GetArrayLength() > 0)
+		return actual.EnumerateArray().Select((item, i) => Mismatch(item, expected[0], $"{path}[{i}]")).FirstOrDefault(m => m is not null);
+	return null;
+}
+static string ContractDirectory([System.Runtime.CompilerServices.CallerFilePath] string source = "") => Path.GetDirectoryName(source)!;
 
 if (args.Contains("--azurite"))
 {

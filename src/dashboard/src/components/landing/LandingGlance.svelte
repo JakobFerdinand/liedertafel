@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { get, isStats } from "../../lib/api-client";
+	import { get } from "../../lib/api-client";
+	import { isStats } from "../../lib/contract";
 	import { listContent } from "../../lib/content/api.ts";
 	import { defaultRange, statsParams, today } from "../../lib/date-range";
 	import { date, delta, number } from "../../lib/format";

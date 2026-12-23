@@ -1,0 +1,426 @@
+{
+  "range": {
+    "start": "2026-12-17",
+    "end": "2026-12-23",
+    "timezone": "Europe/Vienna"
+  },
+  "granularity": "day",
+  "generatedAt": "2026-12-23T21:11:43.0762395\u002B00:00",
+  "truncated": false,
+  "current": {
+    "range": {
+      "start": "2026-12-17",
+      "end": "2026-12-23",
+      "timezone": "Europe/Vienna"
+    },
+    "total": 4,
+    "uniquePaths": 4,
+    "topPaths": [
+      {
+        "path": "/first",
+        "count": 1
+      },
+      {
+        "path": "/last",
+        "count": 1
+      },
+      {
+        "path": "/legacy",
+        "count": 1
+      },
+      {
+        "path": "/other",
+        "count": 1
+      }
+    ],
+    "series": [
+      {
+        "bucketStart": "2026-12-17",
+        "count": 1,
+        "partial": false,
+        "sessions": 1,
+        "uniqueVisitors": 1,
+        "uniquePaths": 1,
+        "pagesPerSession": 1,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-18",
+        "count": 1,
+        "partial": false,
+        "sessions": 1,
+        "uniqueVisitors": 1,
+        "uniquePaths": 1,
+        "pagesPerSession": 1,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-19",
+        "count": 1,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 1,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-20",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-21",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-22",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-23",
+        "count": 1,
+        "partial": true,
+        "sessions": 1,
+        "uniqueVisitors": 1,
+        "uniquePaths": 1,
+        "pagesPerSession": 1,
+        "reloads": 1
+      }
+    ],
+    "devices": [
+      {
+        "device": "Unbekannt",
+        "count": 2
+      },
+      {
+        "device": "Mobil",
+        "count": 1
+      },
+      {
+        "device": "Tablet",
+        "count": 0
+      },
+      {
+        "device": "Laptop",
+        "count": 1
+      },
+      {
+        "device": "Breitbild",
+        "count": 0
+      }
+    ],
+    "origins": [
+      {
+        "origin": "example.com",
+        "count": 1
+      }
+    ],
+    "sessions": 2,
+    "withoutSessionId": 1,
+    "pagesPerSession": 1.5,
+    "uniqueVisitors": 1,
+    "reloads": 1,
+    "classifiedViews": 2,
+    "visitorSeries": [
+      {
+        "bucketStart": "2026-12-17",
+        "category": "Neu in diesem Zeitraum",
+        "count": 1,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-17",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-18",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-18",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 1,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-19",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-19",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-20",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-20",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-21",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-21",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-22",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-22",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-23",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": true
+      },
+      {
+        "bucketStart": "2026-12-23",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 1,
+        "partial": true
+      }
+    ]
+  },
+  "previous": {
+    "range": {
+      "start": "2026-12-10",
+      "end": "2026-12-16",
+      "timezone": "Europe/Vienna"
+    },
+    "total": 0,
+    "uniquePaths": 0,
+    "topPaths": [],
+    "series": [
+      {
+        "bucketStart": "2026-12-10",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-11",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-12",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-13",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-14",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-15",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      },
+      {
+        "bucketStart": "2026-12-16",
+        "count": 0,
+        "partial": false,
+        "sessions": 0,
+        "uniqueVisitors": 0,
+        "uniquePaths": 0,
+        "pagesPerSession": 0,
+        "reloads": 0
+      }
+    ],
+    "devices": [
+      {
+        "device": "Unbekannt",
+        "count": 0
+      },
+      {
+        "device": "Mobil",
+        "count": 0
+      },
+      {
+        "device": "Tablet",
+        "count": 0
+      },
+      {
+        "device": "Laptop",
+        "count": 0
+      },
+      {
+        "device": "Breitbild",
+        "count": 0
+      }
+    ],
+    "origins": [],
+    "sessions": 0,
+    "withoutSessionId": 0,
+    "pagesPerSession": 0,
+    "uniqueVisitors": 0,
+    "reloads": 0,
+    "classifiedViews": 0,
+    "visitorSeries": [
+      {
+        "bucketStart": "2026-12-10",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-10",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-11",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-11",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-12",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-12",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-13",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-13",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-14",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-14",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-15",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-15",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-16",
+        "category": "Neu in diesem Zeitraum",
+        "count": 0,
+        "partial": false
+      },
+      {
+        "bucketStart": "2026-12-16",
+        "category": "Bereits zuvor im Zeitraum gesehen",
+        "count": 0,
+        "partial": false
+      }
+    ]
+  }
+}

@@ -19,14 +19,12 @@ public class GetPageViewStats(IInsightReader reader)
 		if (compare == "previous_period" && range.Previous.Start < InsightRange.Today.AddMonths(-36))
 			throw new QueryException("Die Vorperiode liegt außerhalb der letzten 36 Monate. Bitte den Vergleich ausschalten.");
 		var scan = await reader.ReadAsync(compare == "previous_period" ? new(range.Previous.Start, range.End) : range, cancellationToken);
-		return new
-		{
-			range = range.Metadata,
+		return new StatsResponse(
+			range.Metadata,
 			granularity,
-			generatedAt = DateTimeOffset.UtcNow,
-			truncated = scan.Truncated,
-			current = InsightStatistics.Compute(scan.Rows, range, resolution),
-			previous = compare == "previous_period" ? InsightStatistics.Compute(scan.Rows, range.Previous, resolution) : null,
-		};
+			DateTimeOffset.UtcNow,
+			scan.Truncated,
+			InsightStatistics.Compute(scan.Rows, range, resolution),
+			compare == "previous_period" ? InsightStatistics.Compute(scan.Rows, range.Previous, resolution) : null);
 	}, cancellationToken);
 }

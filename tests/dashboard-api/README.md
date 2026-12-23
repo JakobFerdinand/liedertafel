@@ -35,14 +35,18 @@ This additional check uses only `UseDevelopmentStorage=true`, creates uniquely
 named fixture rows (one written through the website-api store), reads it through the actual Azure SDK, and deletes that row
 in a `finally` block. It never connects to production storage.
 
-To export synthetic endpoint responses for browser smoke checks:
+The wire contract is pinned by the committed responses in
+`tests/dashboard-api/contract/`. The harness asserts that the endpoints produce
+the same keys and value kinds, and `src/dashboard/src/lib/contract.test.ts` runs
+the dashboard's TypeScript guards over the same files. After an intended contract
+change (`InsightContract.cs` and `contract.ts` together), rewrite them with:
 
 ```bash
-dotnet run --project tests/dashboard-api -- --fixtures /tmp/liedertafel-insights-validation
+dotnet run --project tests/dashboard-api -- --update-contract
 ```
 
-The exported files contain no real visitor data. Browser verification for plan
-005 used these responses with temporary Playwright tooling, covering the date
+The fixtures contain no real visitor data. Browser verification for plan
+005 used such responses with temporary Playwright tooling, covering the date
 controls, URL restoration, drill-down links, pagination, timeline, responsive
 layout, empty/error states, and sign-in handling. No browser dependency is added
 to the application.

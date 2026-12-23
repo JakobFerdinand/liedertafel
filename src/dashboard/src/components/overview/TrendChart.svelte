@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Area, Axis, Chart, Spline, Text, type TextProps } from "layerchart";
 	import { scaleLinear } from "d3-scale";
-	import type { Stats } from "../../lib/api-client";
+	import type { Stats } from "../../lib/contract";
 	import { bucketRange, sessionLink, type RangeState } from "../../lib/date-range";
 	import { date, number } from "../../lib/format";
 	let { current, previous, range }: { current: Stats; previous: Stats | null; range: RangeState } = $props();

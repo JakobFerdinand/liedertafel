@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SessionDetail } from "../../lib/api-client";
+	import type { SessionDetail } from "../../lib/contract";
 	import { date, gap, timestamp } from "../../lib/format";
 	let { data }: { data: SessionDetail } = $props();
 	const badges: Record<string, string> = { navigate: "Seitenaufruf", reload: "Reload", back_forward: "Zurück / Vorwärts", unknown: "unbekannt" };

@@ -1,0 +1,30 @@
+{
+  "range": {
+    "start": "2026-12-17",
+    "end": "2026-12-23",
+    "timezone": "Europe/Vienna"
+  },
+  "generatedAt": "2026-12-23T21:11:44.0264335\u002B00:00",
+  "truncated": false,
+  "withoutSessionId": 1,
+  "totalSessions": 2,
+  "items": [
+    {
+      "sessionRef": "b17103b9ddec897c1de92e14891db8fed4b243ab320ba3667313017cd7b25c5e",
+      "sessionId": "session-\u2026",
+      "visitorId": "visitor-\u2026",
+      "firstSeen": "2026-12-16T23:01:00\u002B00:00",
+      "lastSeen": "2026-12-23T22:59:00\u002B00:00",
+      "viewCount": 2,
+      "distinctPathCount": 2,
+      "entryPath": "/first",
+      "lastPath": "/last",
+      "reloadCount": 1,
+      "deviceCategory": "Unbekannt",
+      "originHosts": [
+        "example.com"
+      ]
+    }
+  ],
+  "nextCursor": "WyI1MzE4ZjFjOGI1MzM0YjA4OWMyOGIyODQ2NDYzODY2YSIsImJlNmIzNzk0ZTgxNDg0ZmM0NGM1MTBiMWNhNWVjN2M5NTc0N2FiNjAxZWQ1M2JlMjU4MzcxMGMyNjMxNGQwZjgiXQ=="
+}

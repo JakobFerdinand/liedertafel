@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { get, isStats, type StatsResponse } from "../lib/api-client";
+	import { get } from "../lib/api-client";
+	import { isStats, type StatsResponse } from "../lib/contract";
 	import { rangeParams, sessionLink, statsParams } from "../lib/date-range";
 	import { createLoader } from "../lib/loader";
 	import { date, number, percent, timestamp } from "../lib/format";
