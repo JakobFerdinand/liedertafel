@@ -2,7 +2,7 @@
 	import { Chart, Spline } from "layerchart";
 	import { scaleLinear } from "d3-scale";
 	import type { VisitorPoint } from "../../lib/api-client";
-	import { addDays, sessionLink, type RangeState } from "../../lib/date-range";
+	import { bucketRange, sessionLink, type RangeState } from "../../lib/date-range";
 	import { date, number } from "../../lib/format";
 	let { series, range }: { series: VisitorPoint[]; range: RangeState } = $props();
 	const buckets = $derived([...new Set(series.map((p) => p.bucketStart))]);
@@ -18,7 +18,7 @@
 	</Chart></div>
 	<details><summary>Werte je Abschnitt und Sitzungen anzeigen</summary>
 		<div class="table-scroll"><table class="table"><thead><tr><th>Ab</th><th>Neu im Zeitraum</th><th>Zuvor im Zeitraum</th></tr></thead><tbody>
-			{#each points as point}<tr><td><a href={sessionLink({ ...range, start: point.bucketStart < range.start ? range.start : point.bucketStart, end: [addDays(point.bucketStart, range.granularity === "day" ? 0 : 6), range.end].sort()[0] })}>{date(point.bucketStart)}</a></td><td>{number.format(point.fresh)}</td><td>{number.format(point.returning)}</td></tr>{/each}
+			{#each points as point}<tr><td><a href={sessionLink(bucketRange(range, point.bucketStart))}>{date(point.bucketStart)}</a></td><td>{number.format(point.fresh)}</td><td>{number.format(point.returning)}</td></tr>{/each}
 		</tbody></table></div>
 	</details>
 </section>

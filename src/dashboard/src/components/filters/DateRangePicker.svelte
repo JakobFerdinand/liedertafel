@@ -1,26 +1,23 @@
 <script lang="ts">
-	import { addDays, addMonths, dailyMaximum, span, today, type RangeState } from "../../lib/date-range";
+	import { dailyMaximum, forceGranularity, presetKey, presetRange, presets, span, type RangeState } from "../../lib/date-range";
 	let { value, onchange, sessions = false }: { value: RangeState; onchange: (value: RangeState) => void; sessions?: boolean } = $props();
 	let start = $state("");
 	let end = $state("");
 	let granularity = $state("day");
 	let preset = $state("custom");
 	let forcedWeek = $state(false);
-	const presets = [{ key: "7", label: "7 Tage" }, { key: "14", label: "14 Tage" }, { key: "28", label: "28 Tage" }, { key: "3m", label: "3 Monate" }, { key: "6m", label: "6 Monate" }];
-	function presetStart(key: string, last: string) { return key.endsWith("m") ? addDays(addMonths(last, -Number(key[0])), 1) : addDays(last, 1 - Number(key)); }
 	$effect(() => {
 		start = value.start; end = value.end; granularity = value.granularity;
-		preset = value.end === today() ? presets.find((p) => presetStart(p.key, value.end) === value.start)?.key ?? "custom" : "custom";
+		preset = presetKey(value);
 	});
 	const longRange = $derived(span({ start, end }) > dailyMaximum);
 	function apply() {
-		forcedWeek = !sessions && longRange && granularity === "day";
-		if (forcedWeek) granularity = "week";
+		({ granularity, forced: forcedWeek } = forceGranularity({ start, end, granularity }, sessions));
 		onchange({ ...value, start, end, granularity });
 	}
 	function choose(key: string) {
 		preset = key;
-		if (key !== "custom") { end = today(); start = presetStart(key, end); if (!sessions) granularity = span({ start, end }) > dailyMaximum ? "week" : "day"; apply(); }
+		if (key !== "custom") { const next = presetRange(key, sessions); start = next.start; end = next.end; if (next.granularity) granularity = next.granularity; apply(); }
 	}
 </script>
 

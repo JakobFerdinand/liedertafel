@@ -2,7 +2,7 @@
 	import { Area, Axis, Chart, Spline, Text, type TextProps } from "layerchart";
 	import { scaleLinear } from "d3-scale";
 	import type { Stats } from "../../lib/api-client";
-	import { addDays, sessionLink, type RangeState } from "../../lib/date-range";
+	import { bucketRange, sessionLink, type RangeState } from "../../lib/date-range";
 	import { date, number } from "../../lib/format";
 	let { current, previous, range }: { current: Stats; previous: Stats | null; range: RangeState } = $props();
 	let zoomStart = $state(0);
@@ -12,8 +12,7 @@
 	const points = $derived(Array.from({ length }, (_, index) => ({ index, current: current.series[index]?.count ?? null, previous: previous?.series[index]?.count ?? null })).slice(zoomStart, zoomEnd + 1));
 	const maximum = $derived(Math.max(1, ...points.flatMap((p) => [p.current ?? 0, p.previous ?? 0])));
 	function bucketLink(index: number) {
-		const bucket = current.series[index].bucketStart;
-		return sessionLink({ ...range, start: bucket < range.start ? range.start : bucket, end: [addDays(bucket, range.granularity === "day" ? 0 : 6), range.end].sort()[0] });
+		return sessionLink(bucketRange(range, current.series[index].bucketStart));
 	}
 </script>
 <section class="section card" aria-labelledby="trend-heading">
